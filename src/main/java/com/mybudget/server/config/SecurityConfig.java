@@ -17,7 +17,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-
+import com.mybudget.server.filter.UserWriteLimitFilter;
 import com.mybudget.server.filter.JwtAuthenticationFilter;
 
 import java.util.List;
@@ -55,8 +55,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+                // after the JWT filter, so the signed-in user is known
                 .addFilterBefore(new RelateLimitFilter(), UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // after the JWT filter, so the signed-in user is known
+                .addFilterAfter(new UserWriteLimitFilter(), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

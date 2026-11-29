@@ -13,7 +13,9 @@ import com.mybudget.server.services.AuthService;
 import com.mybudget.server.services.subscription.SubscriptionService;
 import com.mybudget.server.services.UserService;
 
+
 import com.mybudget.server.services.auth.PasswordResetService;
+import com.mybudget.server.util.LoginAttempts;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +54,7 @@ public class AuthController {
     private final AccountVerificationService accountVerificationService;
     private final SubscriptionService subscriptionService;
     private final PasswordResetService passwordResetService;
+    private final LoginAttempts loginAttempts = new LoginAttempts();
 
     @PostMapping("register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest registerRequest) {
@@ -101,8 +104,14 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login (@Valid @RequestBody AuthRequest authRequest, HttpServletResponse response){
-
+    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest authRequest, HttpServletResponse response) {
+        long locked = loginAttempts.retryAfter(authRequest.getUsername(), System.currentTimeMillis());
+        if (locked > 0) {
+            return ResponseEntity
+                    .status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(locked))
+                    .body(Map.of("code", "TOO_MANY_ATTEMPTS", "retryAfter", locked));
+        }
         try {
             // authenticate user
             Authentication authentication = authenticationManager.authenticate(
@@ -111,6 +120,7 @@ public class AuthController {
                             authRequest.getPassword()
                     )
             );
+            loginAttempts.succeeded(authRequest.getUsername());
 
             // set authentication in the security context
             SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -150,10 +160,12 @@ public class AuthController {
                                 "code", "ACCOUNT_NOT_ACTIVATED",
                                 "message", "Account is not activated. Check your email."));
             }
+            loginAttempts.failed(authRequest.getUsername(), System.currentTimeMillis());
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
                     .body("Incorrect username or password");
         } catch (AuthenticationException e) {
+            loginAttempts.failed(authRequest.getUsername(), System.currentTimeMillis());
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
                     .body("Incorrect username or password");

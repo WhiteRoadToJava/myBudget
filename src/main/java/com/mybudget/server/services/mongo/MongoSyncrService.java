@@ -6,6 +6,7 @@ import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.ReplaceOptions;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -37,6 +38,7 @@ public class MongoSyncrService {
     private static final Set<String> EXCLUDED_COLLECTIONS = Set.of("verification_tokens");
 
     private final MongoTemplate localMongoTemplate;
+    // null when MONGODB_ATLAS_URI is not set
     private final MongoTemplate atlasMongoTemplate;
 
     @Value("${app.sync.enabled:true}")
@@ -46,10 +48,13 @@ public class MongoSyncrService {
 
     public MongoSyncrService(
             @Qualifier("mongoTemplate") MongoTemplate localMongoTemplate,
-            @Qualifier("atlasMongoTemplate") MongoTemplate atlasMongoTemplate
+            @Qualifier("atlasMongoTemplate") ObjectProvider<MongoTemplate> atlasMongoTemplate
     ) {
         this.localMongoTemplate = localMongoTemplate;
-        this.atlasMongoTemplate = atlasMongoTemplate;
+        this.atlasMongoTemplate = atlasMongoTemplate.getIfAvailable();
+        if (this.atlasMongoTemplate == null) {
+            log.warn("MONGODB_ATLAS_URI is not set: the sync with Atlas is off");
+        }
     }
 
     // every hour, first run one minute after start (not while the app is starting)
@@ -57,6 +62,9 @@ public class MongoSyncrService {
     public void syncAllCollectionsAutomatically() {
         if (!syncEnable) {
             log.info("Mongo sync is disabled (APP_SYNC_ENABLED=false)");
+            return;
+        }
+        if (atlasMongoTemplate == null) {
             return;
         }
         pushLocalToAtlas();
@@ -79,6 +87,10 @@ public class MongoSyncrService {
         SyncReport report = new SyncReport(direction);
         if (!syncEnable) {
             report.abort("Sync is disabled (APP_SYNC_ENABLED=false)");
+            return finish(report);
+        }
+        if (from == null || to == null) {
+            report.abort("Atlas is not configured (MONGODB_ATLAS_URI is empty)");
             return finish(report);
         }
 
