@@ -115,7 +115,9 @@ public class IncomeService {
         double oldAmount = incomse.getAmount();
         double newAmount = requset.getAmount();
         String newCurrency = AccountBalances.resolve(newAccount, requset.getCurrency());
-        String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);        // undo the old record, then apply the new one (same account: both on the same object)
+        String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);
+
+        // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
             accountService.revertCashFlow(oldTarget, oldCurrency, CashFlow.IN, oldAmount);
@@ -253,7 +255,8 @@ public class IncomeService {
                 date,
                 image,
                 incomse.getDescription(),
-                currencyOf(incomse)
+                currencyOf(incomse),
+                incomse.getProjectId()
         );
     }
 

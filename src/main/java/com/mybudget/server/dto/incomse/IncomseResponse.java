@@ -25,4 +25,6 @@ public class IncomseResponse {
     private Map<String, String> image;
     private String description;
     private String currency;
+    // the project of the row, null = none (sent back on update, so the link is kept)
+    private String projectId;
 }

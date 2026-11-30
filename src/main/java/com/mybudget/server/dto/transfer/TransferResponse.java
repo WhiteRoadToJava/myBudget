@@ -35,4 +35,6 @@ public class TransferResponse {
     private String destinationCurrency;
     private String sendFeeCurrency;
     private String receiveFeeCurrency;
+    // the project of the row, null = none (sent back on update, so the link is kept)
+    private String projectId;
 }

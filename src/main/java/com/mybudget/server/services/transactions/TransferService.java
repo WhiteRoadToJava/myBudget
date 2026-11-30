@@ -183,7 +183,7 @@ public class TransferService {
         transfer.setCurrency(sourceCurrency);
         transfer.setDescription(request.getDescription());
         transfer.setImage(request.getImage());
-        transfer.setProjectId(projectService.linkFor(request.getProjectId(), null, user));
+        transfer.setProjectId(projectService.linkFor(request.getProjectId(), transfer.getProjectId(), user));
 
 
         double sendFee = feeValue(request.getSendFee());
@@ -286,7 +286,8 @@ public class TransferService {
                 TransferEffects.sourceCurrency(transfer),
                 TransferEffects.destinationCurrency(transfer),
                 TransferEffects.sendFeeCurrency(transfer),
-                TransferEffects.receiveFeeCurrency(transfer)
+                TransferEffects.receiveFeeCurrency(transfer),
+                transfer.getProjectId()
         );
     }
 

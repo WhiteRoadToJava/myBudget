@@ -106,7 +106,9 @@ public class ExpenseService {
         double newAmount = request.getAmount();
         String newCurrency = AccountBalances.resolve(newAccount, request.getCurrency());
 
-        String projectId = projectService.linkFor(request.getProjectId(), expense.getProjectId(), currentUser);        // undo the old record, then apply the new one (same account: both on the same object)
+        String projectId = projectService.linkFor(request.getProjectId(), expense.getProjectId(), currentUser);
+
+        // undo the old record, then apply the new one (same account: both on the same object)
         // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
@@ -252,7 +254,8 @@ public class ExpenseService {
                 expense.getAccount(),
                 imageUrl,
                 expense.getDescription(),
-                currencyOf(expense)
+                currencyOf(expense),
+                expense.getProjectId()
         );
     }
 
