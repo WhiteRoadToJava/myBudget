@@ -1,0 +1,51 @@
+diff --git a/src/main/java/com/mybudget/server/controllers/ProjectController.java b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+index 7949de2..b5cec59 100644
+--- a/src/main/java/com/mybudget/server/controllers/ProjectController.java
++++ b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+@@ -1,5 +1,6 @@
+ package com.mybudget.server.controllers;
+ 
++import com.mybudget.server.dto.project.PartnerRequest;
+ import com.mybudget.server.dto.project.ProjectRequest;
+ import com.mybudget.server.dto.project.ProjectResponse;
+ import com.mybudget.server.services.project.ProjectService;
+diff --git a/src/main/java/com/mybudget/server/services/project/ProjectService.java b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+index 9f42e34..4cc33c1 100644
+--- a/src/main/java/com/mybudget/server/services/project/ProjectService.java
++++ b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+@@ -38,11 +38,11 @@ public class ProjectService {
+         User user = userUtils.getCurrentAuthenticatedUser();
+         Map<String, Linked> linked = new HashMap<>();
+         incomseRepository.findAllByUserAndProjectIdIsNotNull(user)
+-                .forEach(i -> linked.computeIfAbsent(i.getProjectId(), k -> new Linked()).add(flowOf(i)));
++                .forEach(i -> linked.computeIfAbsent(i.getProjectId(), k -> new Linked()).add(i));
+         expenseRepository.findAllByUserAndProjectIdIsNotNull(user)
+-                .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(flowOf(e)));
++                .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(e));
+         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
+-                .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(flowsOf(t)));
++                .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
+         return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
+                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
+                 .toList();
+@@ -190,6 +190,7 @@ public class ProjectService {
+ 
+     // the rows linked to one project and their money
+     private static final class Linked {
++        private final List<ProjectTotals.Flow> flows = new ArrayList<>();
+         private final List<PartnerBalances.PartnerFlow> partnerFlows = new ArrayList<>();
+         private final Set<String> partnerIds = new HashSet<>();
+         private long rows;
+diff --git a/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java b/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
+index 78dd263..5c3066d 100644
+--- a/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
++++ b/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
+@@ -46,7 +46,7 @@ public class ExpenseService {
+ 
+         expense.setUser(currentUser);
+         expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
+-        expense.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
++        expense.setPartnerId(projectService.partnerFor(expense.getProjectId(), expenseRequest.getPartnerId(), currentUser));
+ 
+         expense.setImage(expenseRequest.getImage());
+ 
