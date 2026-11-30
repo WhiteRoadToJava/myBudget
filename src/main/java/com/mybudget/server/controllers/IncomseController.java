@@ -3,7 +3,6 @@ package com.mybudget.server.controllers;
 
 import com.mybudget.server.dto.incomse.IncomseRequset;
 import com.mybudget.server.dto.incomse.IncomseResponse;
-import com.mybudget.server.modules.Account;
 import com.mybudget.server.dto.common.CancelRequest;
 import com.mybudget.server.services.transactions.IncomeService;
 import lombok.RequiredArgsConstructor;
@@ -59,11 +58,6 @@ public class IncomseController {
     public ResponseEntity<?> getIncomseById(@PathVariable String incomseId){
         IncomseResponse response = incomeService.getIncomeById(incomseId);
         return ResponseEntity.status(HttpStatus.OK).body(response);
-    }
-    @GetMapping("/account")
-    public ResponseEntity<?> getAllIncomseAccount(@RequestBody Account account){
-        List<IncomseResponse> list = incomeService.getAllIncomseByAccount(account);
-        return ResponseEntity.status(HttpStatus.OK).body(list);
     }
 
 

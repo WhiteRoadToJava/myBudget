@@ -213,10 +213,7 @@ public class IncomeService {
         return incomse;
     }
 
-    public List<IncomseResponse> getAllIncomseByAccount(Account account) {
-        List<Incomse> incomseResponses = incomseRepository.findAllByAccount(account);
-        return incomseResponses.stream().map(this::mapToIncomseResponse).toList();
-    }
+
 
 
     public List<IncomseResponse> getAllIncomseByUser() {

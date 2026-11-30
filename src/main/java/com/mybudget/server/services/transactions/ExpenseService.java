@@ -224,10 +224,7 @@ public class ExpenseService {
         return expenses.stream().map(this::mapToExpenseResponse).toList();
     }
 
-    public List<ExpenseResponse> getAllExpensesByAccount(Account account) {
-        List<Expense> expenses = expenseRepository.findAllByAccount(account);
-        return expenses.stream().map(this::mapToExpenseResponse).toList();
-    }
+
 
 
     private ExpenseResponse mapToExpenseResponse(Expense expense) {
