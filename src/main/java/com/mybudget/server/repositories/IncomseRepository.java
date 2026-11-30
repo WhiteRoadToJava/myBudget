@@ -15,5 +15,5 @@ public interface IncomseRepository extends MongoRepository<Incomse, String> {
 
     boolean existsByUserAndCategory(User user, String category);
     void deleteAllByAccount(Account account);
-
+    long countByUser(User user);
 }
