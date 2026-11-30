@@ -34,5 +34,7 @@ public class Incomse {
     private LocalDateTime cancelledAt;
     private String cancelReason;
     private String type = "incomse";
+    // the project this row belongs to (ProjectService.linkFor); null = none
+    private String projectId;
     private Map<String, String> image;
 }

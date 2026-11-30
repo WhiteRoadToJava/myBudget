@@ -13,6 +13,7 @@ import com.mybudget.server.repositories.TransferRepository;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
 import com.mybudget.server.services.exchange.ExchangeRateService;
+import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ public class TransferService {
     private final AccountService accountService;
     private final ReferenceNumbers referenceNumbers;
     private final ExchangeRateService exchangeRateService;
+    private final ProjectService projectService;
 
     public TransferResponse executeTransfer(TransferRequest request) {
         return create(request, userUtils.getCurrentAuthenticatedUser(), true);
@@ -181,6 +183,8 @@ public class TransferService {
         transfer.setCurrency(sourceCurrency);
         transfer.setDescription(request.getDescription());
         transfer.setImage(request.getImage());
+        transfer.setProjectId(projectService.linkFor(request.getProjectId(), null, user));
+
 
         double sendFee = feeValue(request.getSendFee());
         transfer.setSendFee(sendFee);

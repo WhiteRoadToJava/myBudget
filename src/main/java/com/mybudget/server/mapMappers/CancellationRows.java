@@ -32,6 +32,7 @@ public final class CancellationRows {
         reversal.setCancelReason(row.getCancelReason());
         reversal.setNumber(row.getNumber());
         reversal.setReversal(true);
+        reversal.setProjectId(row.getProjectId());
 
         return reversal;
     }

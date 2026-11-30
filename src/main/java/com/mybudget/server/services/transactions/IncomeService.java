@@ -14,6 +14,7 @@ import com.mybudget.server.repositories.DebtMovementRepository;
 import com.mybudget.server.repositories.IncomseRepository;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
+import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class IncomeService {
     private final AccountRepository accountRepository;
     private final DebtMovementRepository debtMovementRepository;
     private final ReferenceNumbers referenceNumbers;
+    private final ProjectService projectService;
 
     @Transactional
     public IncomseResponse addInccme(IncomseRequset incomseRequest) {
@@ -44,6 +46,7 @@ public class IncomeService {
         incomse.setDescription(cleanDescription(incomseRequest.getDescription()));
         incomse.setImage(incomseRequest.getImage());
         incomse.setUser(currentUser);
+        incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
 
         String accountId = incomseRequest.getAccount().getId();
         Account account = accountRepository.findByIdAndUser(accountId, currentUser);
@@ -112,8 +115,7 @@ public class IncomeService {
         double oldAmount = incomse.getAmount();
         double newAmount = requset.getAmount();
         String newCurrency = AccountBalances.resolve(newAccount, requset.getCurrency());
-
-        // undo the old record, then apply the new one (same account: both on the same object)
+        String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);        // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
             accountService.revertCashFlow(oldTarget, oldCurrency, CashFlow.IN, oldAmount);
@@ -129,6 +131,7 @@ public class IncomeService {
                 incomse.setCreatedAt(requset.getCreatedAt());
             }
             incomse.setCurrency(newCurrency);
+            incomse.setProjectId(projectId);
             return mapToIncomseResponse(incomseRepository.save(incomse));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);

@@ -22,4 +22,6 @@ public class IncomseRequset {
     private Map<String, String> image;
     // which currency of the account; empty = the account's first currency
     private String currency;
+    // a project of the user ("" or null = none)
+    private String projectId;
 }

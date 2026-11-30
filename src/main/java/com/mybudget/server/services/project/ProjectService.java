@@ -1,0 +1,193 @@
+package com.mybudget.server.services.project;
+
+import com.mybudget.server.dto.project.ProjectRequest;
+import com.mybudget.server.dto.project.ProjectResponse;
+import com.mybudget.server.exeptions.ConflictException;
+import com.mybudget.server.exeptions.ResourceNotFoundException;
+import com.mybudget.server.modules.Expense;
+import com.mybudget.server.modules.Incomse;
+import com.mybudget.server.modules.Project;
+import com.mybudget.server.modules.Transfer;
+import com.mybudget.server.modules.User;
+import com.mybudget.server.modules.enums.ProjectStatus;
+import com.mybudget.server.repositories.ExpenseRepository;
+import com.mybudget.server.repositories.IncomseRepository;
+import com.mybudget.server.repositories.ProjectRepository;
+import com.mybudget.server.repositories.TransferRepository;
+import com.mybudget.server.services.currency.CurrencyCatalog;
+import com.mybudget.server.services.transactions.TransferEffects;
+import com.mybudget.server.util.Quotas;
+import com.mybudget.server.util.UserUtils;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@RequiredArgsConstructor
+public class ProjectService {
+    private final ProjectRepository projectRepository;
+    private final IncomseRepository incomseRepository;
+    private final ExpenseRepository expenseRepository;
+    private final TransferRepository transferRepository;
+    private final CurrencyCatalog currencyCatalog;
+    private final UserUtils userUtils;
+
+    // ---------- read ----------
+
+    // all projects, newest first, with their numbers (one query per collection, not per project)
+    public List<ProjectResponse> list() {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Map<String, Linked> linked = new HashMap<>();
+        incomseRepository.findAllByUserAndProjectIdIsNotNull(user)
+                .forEach(i -> linked.computeIfAbsent(i.getProjectId(), k -> new Linked()).add(flowOf(i)));
+        expenseRepository.findAllByUserAndProjectIdIsNotNull(user)
+                .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(flowOf(e)));
+        transferRepository.findAllByUserAndProjectIdIsNotNull(user)
+                .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(flowsOf(t)));
+        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
+                .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
+                .toList();
+    }
+
+    public ProjectResponse get(String id) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        return toResponse(owned(id, user), linkedTo(id, user));
+    }
+
+    // ---------- write ----------
+
+    public ProjectResponse create(ProjectRequest request) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Quotas.checkRoom("projects", projectRepository.countByUser(user), Quotas.PROJECTS);
+        Project project = new Project();
+        project.setUser(user);
+        project.setStatus(ProjectStatus.ACTIVE);
+        fill(project, request);
+        return toResponse(projectRepository.save(project), new Linked());
+    }
+
+    public ProjectResponse update(String id, ProjectRequest request) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        fill(project, request);
+        return toResponse(projectRepository.save(project), linkedTo(id, user));
+    }
+
+    // closed: its numbers stay, nothing new can be linked to it
+    public ProjectResponse close(String id) {
+        return setStatus(id, ProjectStatus.CLOSED);
+    }
+
+    public ProjectResponse reopen(String id) {
+        return setStatus(id, ProjectStatus.ACTIVE);
+    }
+
+    // only an empty project: one with transactions is closed instead, so no number is lost
+    public void delete(String id) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        if (linkedTo(id, user).rows > 0) {
+            throw new ConflictException("The project has transactions: close it instead");
+        }
+        projectRepository.delete(project);
+    }
+
+    // ---------- linking a transaction ----------
+
+    // The project id to store on an income, expense or transfer.
+    // requested: what the form sent ("" or null = no project); current: what the row has now.
+    // Keeping the current link is always fine; a new link needs an open project of this user.
+    public String linkFor(String requested, String current, User user) {
+        if (requested == null || requested.isBlank()) return null;
+        String id = requested.trim();
+        if (id.equals(current)) return id;
+        Project project = projectRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown project"));
+        if (project.getStatus() == ProjectStatus.CLOSED) {
+            throw new IllegalArgumentException("The project is closed");
+        }
+        return id;
+    }
+
+    // ---------- helpers ----------
+
+    private ProjectResponse setStatus(String id, ProjectStatus status) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        project.setStatus(status);
+        project.setClosedAt(status == ProjectStatus.CLOSED ? LocalDateTime.now() : null);
+        return toResponse(projectRepository.save(project), linkedTo(id, user));
+    }
+
+    private void fill(Project project, ProjectRequest request) {
+        ProjectRules.dates(request.getStartDate(), request.getEndDate());
+        Double budget = ProjectRules.budget(request.getBudget(), request.getBudgetCurrency());
+        project.setName(ProjectRules.name(request.getName()));
+        project.setKind(ProjectRules.kind(request.getKind()));
+        project.setNotes(ProjectRules.notes(request.getNotes()));
+        project.setStartDate(request.getStartDate());
+        project.setEndDate(request.getEndDate());
+        project.setBudget(budget);
+        project.setBudgetCurrency(budget == null ? null : currencyCatalog.requireEnabled(request.getBudgetCurrency()));
+    }
+
+    private Project owned(String id, User user) {
+        return projectRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
+    }
+
+    // the rows linked to one project and their money
+    private static final class Linked {
+        private final List<ProjectTotals.Flow> flows = new ArrayList<>();
+        private long rows;
+
+        void add(ProjectTotals.Flow flow) {
+            flows.add(flow);
+            rows++;
+        }
+
+        void add(List<ProjectTotals.Flow> transferFlows) {
+            flows.addAll(transferFlows);
+            rows++;
+        }
+    }
+
+    private Linked linkedTo(String projectId, User user) {
+        Linked linked = new Linked();
+        incomseRepository.findAllByUserAndProjectId(user, projectId).forEach(i -> linked.add(flowOf(i)));
+        expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(e -> linked.add(flowOf(e)));
+        transferRepository.findAllByUserAndProjectId(user, projectId).forEach(t -> linked.add(flowsOf(t)));
+        return linked;
+    }
+
+    private static ProjectTotals.Flow flowOf(Incomse income) {
+        return new ProjectTotals.Flow(income.getCurrency(), income.getAmount(), Boolean.TRUE.equals(income.getCancelled()));
+    }
+
+    private static ProjectTotals.Flow flowOf(Expense expense) {
+        return new ProjectTotals.Flow(expense.getCurrency(), -expense.getAmount(), Boolean.TRUE.equals(expense.getCancelled()));
+    }
+
+    // a transfer only moves the user's own money; for a project only its fees count
+    // (a fee paid is a cost, a fee received is money in); no fee = nothing to add
+    private static List<ProjectTotals.Flow> flowsOf(Transfer transfer) {
+        boolean cancelled = Boolean.TRUE.equals(transfer.getCancelled());
+        return List.of(
+                new ProjectTotals.Flow(TransferEffects.sendFeeCurrency(transfer),
+                        TransferEffects.signedFee(transfer.getSendFee(), transfer.getSendFeeDirection()), cancelled),
+                new ProjectTotals.Flow(TransferEffects.receiveFeeCurrency(transfer),
+                        TransferEffects.signedFee(transfer.getReceiveFee(), transfer.getReceiveFeeDirection()), cancelled));
+    }
+
+    private static ProjectResponse toResponse(Project p, Linked linked) {
+        return new ProjectResponse(p.getId(), p.getName(), p.getKind() == null ? null : p.getKind().name(),
+                p.getStatus() == null ? ProjectStatus.ACTIVE.name() : p.getStatus().name(),
+                p.getStartDate(), p.getEndDate(), p.getNotes(), p.getBudget(), p.getBudgetCurrency(),
+                p.getCreatedAt(), p.getClosedAt(), ProjectTotals.of(linked.flows), linked.rows);
+    }
+}

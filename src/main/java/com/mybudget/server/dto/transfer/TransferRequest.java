@@ -36,4 +36,6 @@ public class TransferRequest {
     private String destinationCurrency;
     private String sendFeeCurrency;
     private String receiveFeeCurrency;
+    // a project of the user ("" or null = none)
+    private String projectId;
 }

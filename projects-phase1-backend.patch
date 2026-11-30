@@ -1,0 +1,1025 @@
+diff --git a/src/main/java/com/mybudget/server/controllers/ProjectController.java b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+new file mode 100644
+index 0000000..eea56fa
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+@@ -0,0 +1,55 @@
++package com.mybudget.server.controllers;
++
++import com.mybudget.server.dto.project.ProjectRequest;
++import com.mybudget.server.dto.project.ProjectResponse;
++import com.mybudget.server.services.project.ProjectService;
++import lombok.RequiredArgsConstructor;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.*;
++
++import java.util.List;
++
++@RestController
++@RequestMapping("/api/user/projects")
++@RequiredArgsConstructor
++public class ProjectController {
++    private final ProjectService projectService;
++
++    @GetMapping
++    public ResponseEntity<List<ProjectResponse>> list() {
++        return ResponseEntity.ok(projectService.list());
++    }
++
++    @GetMapping("/{id}")
++    public ResponseEntity<ProjectResponse> get(@PathVariable String id) {
++        return ResponseEntity.ok(projectService.get(id));
++    }
++
++    @PostMapping
++    public ResponseEntity<ProjectResponse> create(@RequestBody ProjectRequest request) {
++        return ResponseEntity.status(HttpStatus.CREATED).body(projectService.create(request));
++    }
++
++    @PutMapping("/{id}")
++    public ResponseEntity<ProjectResponse> update(@PathVariable String id, @RequestBody ProjectRequest request) {
++        return ResponseEntity.ok(projectService.update(id, request));
++    }
++
++    @PatchMapping("/{id}/close")
++    public ResponseEntity<ProjectResponse> close(@PathVariable String id) {
++        return ResponseEntity.ok(projectService.close(id));
++    }
++
++    @PatchMapping("/{id}/reopen")
++    public ResponseEntity<ProjectResponse> reopen(@PathVariable String id) {
++        return ResponseEntity.ok(projectService.reopen(id));
++    }
++
++    // only a project without transactions; otherwise 409 and the page offers to close it
++    @DeleteMapping("/{id}")
++    public ResponseEntity<Void> delete(@PathVariable String id) {
++        projectService.delete(id);
++        return ResponseEntity.noContent().build();
++    }
++}
+diff --git a/src/main/java/com/mybudget/server/dto/Transaction.java b/src/main/java/com/mybudget/server/dto/Transaction.java
+index 2bfa299..74f0eae 100644
+--- a/src/main/java/com/mybudget/server/dto/Transaction.java
++++ b/src/main/java/com/mybudget/server/dto/Transaction.java
+@@ -31,11 +31,13 @@ public class Transaction {
+     private String cancelReason;
+     private Long number;
+     private boolean reversal;
++    // the project of the row, null = none
++    private String projectId;
+ 
+ 
+     public Transaction(String id, double amount, String category, Account sourceAccount,
+                        Account destinationAccount, String type, LocalDateTime createdAt,
+                        String description, Map<String, String> image) {
+-        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false);
++        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java b/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java
+index 2c1b970..643206c 100644
+--- a/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java
++++ b/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java
+@@ -22,4 +22,6 @@ public class ExpenseRequest {
+     private Map<String, String> image;
+     // which currency of the account; empty = the account's first currency
+     private String currency;
++    // a project of the user ("" or null = none)
++    private String projectId;
+ }
+diff --git a/src/main/java/com/mybudget/server/dto/incomse/IncomseRequset.java b/src/main/java/com/mybudget/server/dto/incomse/IncomseRequset.java
+index 95d4b62..35ae249 100644
+--- a/src/main/java/com/mybudget/server/dto/incomse/IncomseRequset.java
++++ b/src/main/java/com/mybudget/server/dto/incomse/IncomseRequset.java
+@@ -22,4 +22,6 @@ public class IncomseRequset {
+     private Map<String, String> image;
+     // which currency of the account; empty = the account's first currency
+     private String currency;
++    // a project of the user ("" or null = none)
++    private String projectId;
+ }
+diff --git a/src/main/java/com/mybudget/server/dto/project/ProjectRequest.java b/src/main/java/com/mybudget/server/dto/project/ProjectRequest.java
+new file mode 100644
+index 0000000..f886a07
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/dto/project/ProjectRequest.java
+@@ -0,0 +1,22 @@
++package com.mybudget.server.dto.project;
++
++import lombok.Getter;
++import lombok.NoArgsConstructor;
++import lombok.Setter;
++
++import java.time.LocalDate;
++
++@Getter
++@Setter
++@NoArgsConstructor
++public class ProjectRequest {
++    private String name;
++    // DEAL, SERVICE, TRADING or MIXED; empty = MIXED
++    private String kind;
++    private LocalDate startDate;
++    private LocalDate endDate;
++    private String notes;
++    // optional; with a budget its currency is needed
++    private Double budget;
++    private String budgetCurrency;
++}
+diff --git a/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java b/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+new file mode 100644
+index 0000000..2347d33
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+@@ -0,0 +1,24 @@
++package com.mybudget.server.dto.project;
++
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++import java.util.List;
++
++public record ProjectResponse(
++        String id,
++        String name,
++        String kind,
++        String status,
++        LocalDate startDate,
++        LocalDate endDate,
++        String notes,
++        Double budget,
++        String budgetCurrency,
++        LocalDateTime createdAt,
++        LocalDateTime closedAt,
++        // one line per currency, most money first
++        List<ProjectTotal> totals,
++        // rows linked to the project, cancelled ones included
++        long transactions
++) {
++}
+diff --git a/src/main/java/com/mybudget/server/dto/project/ProjectTotal.java b/src/main/java/com/mybudget/server/dto/project/ProjectTotal.java
+new file mode 100644
+index 0000000..09f7c9e
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/dto/project/ProjectTotal.java
+@@ -0,0 +1,6 @@
++package com.mybudget.server.dto.project;
++
++// A project's money in one currency (cancelled rows left out):
++// moneyIn = incomes + fees received, moneyOut = expenses + fees paid, profit = in - out
++public record ProjectTotal(String currency, double moneyIn, double moneyOut, double profit) {
++}
+diff --git a/src/main/java/com/mybudget/server/dto/transfer/TransferRequest.java b/src/main/java/com/mybudget/server/dto/transfer/TransferRequest.java
+index 9056000..0d37d4d 100644
+--- a/src/main/java/com/mybudget/server/dto/transfer/TransferRequest.java
++++ b/src/main/java/com/mybudget/server/dto/transfer/TransferRequest.java
+@@ -36,4 +36,6 @@ public class TransferRequest {
+     private String destinationCurrency;
+     private String sendFeeCurrency;
+     private String receiveFeeCurrency;
++    // a project of the user ("" or null = none)
++    private String projectId;
+ }
+diff --git a/src/main/java/com/mybudget/server/dto/user/PreferencesRequest.java b/src/main/java/com/mybudget/server/dto/user/PreferencesRequest.java
+index a240b11..3b8a817 100644
+--- a/src/main/java/com/mybudget/server/dto/user/PreferencesRequest.java
++++ b/src/main/java/com/mybudget/server/dto/user/PreferencesRequest.java
+@@ -10,5 +10,7 @@ public class PreferencesRequest {
+     private String defaultAccountId;
+     // how amounts are shown: CODE (1 250 SEK) or SYMBOL (1 250 kr); null = CODE
+     private String amountDisplay;
++    // the projects feature: menu item and "Project" field in the forms; null = off
++    private Boolean projectsEnabled;
+ 
+ }
+diff --git a/src/main/java/com/mybudget/server/dto/user/PreferencesResponse.java b/src/main/java/com/mybudget/server/dto/user/PreferencesResponse.java
+index bb8befe..754abb8 100644
+--- a/src/main/java/com/mybudget/server/dto/user/PreferencesResponse.java
++++ b/src/main/java/com/mybudget/server/dto/user/PreferencesResponse.java
+@@ -5,6 +5,7 @@ public record PreferencesResponse(
+         String baseCurrency,
+         String firstDayOfWeek,
+         String defaultAccountId,
+-        String amountDisplay
++        String amountDisplay,
++        boolean projectsEnabled
+ ) {
+ }
+diff --git a/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java b/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java
+index f5f3476..9f9b033 100644
+--- a/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java
++++ b/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java
+@@ -70,6 +70,7 @@ public class AccountMapper {
+         row.setCurrency(effect.currency());
+         markCancelled(row, transfer.getCancelled(), transfer.getCancelledAt(), transfer.getCancelReason() );
+         row.setNumber(transfer.getNumber());
++        row.setProjectId(transfer.getProjectId());
+         return row;
+     }
+ 
+@@ -148,6 +149,7 @@ public class AccountMapper {
+         row.setCurrency(currencyOf(incomse.getCurrency(), incomse.getAccount()));
+         markCancelled(row, incomse.getCancelled(), incomse.getCancelledAt(), incomse.getCancelReason());
+         row.setNumber(incomse.getNumber());
++        row.setProjectId(incomse.getProjectId());
+         return row;
+     }
+     public Transaction mapExpenseToTransaction(Expense expense) {
+@@ -179,6 +181,7 @@ public class AccountMapper {
+         row.setCurrency(currencyOf(expense.getCurrency(), expense.getAccount()));
+         markCancelled(row, expense.getCancelled(), expense.getCancelledAt() ,expense.getCancelReason());
+         row.setNumber(expense.getNumber());
++        row.setProjectId(expense.getProjectId());
+         return row;
+     }
+ 
+@@ -242,7 +245,8 @@ public class AccountMapper {
+                 null,
+                 null,
+                 movement.getNumber(),
+-                false
++                false,
++                null
+         );
+     }
+ 
+diff --git a/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java b/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java
+index e53fb57..204966f 100644
+--- a/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java
++++ b/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java
+@@ -32,6 +32,7 @@ public final class CancellationRows {
+         reversal.setCancelReason(row.getCancelReason());
+         reversal.setNumber(row.getNumber());
+         reversal.setReversal(true);
++        reversal.setProjectId(row.getProjectId());
+ 
+         return reversal;
+     }
+diff --git a/src/main/java/com/mybudget/server/modules/Expense.java b/src/main/java/com/mybudget/server/modules/Expense.java
+index 3728b23..110be74 100644
+--- a/src/main/java/com/mybudget/server/modules/Expense.java
++++ b/src/main/java/com/mybudget/server/modules/Expense.java
+@@ -37,4 +37,6 @@ public class Expense {
+     private Account account;
+     private Map<String, String> image;
+     private String type= "expense";
++    // the project this row belongs to (ProjectService.linkFor); null = none
++    private String projectId;
+ }
+diff --git a/src/main/java/com/mybudget/server/modules/Incomse.java b/src/main/java/com/mybudget/server/modules/Incomse.java
+index 0be275f..00c90b0 100644
+--- a/src/main/java/com/mybudget/server/modules/Incomse.java
++++ b/src/main/java/com/mybudget/server/modules/Incomse.java
+@@ -34,5 +34,7 @@ public class Incomse {
+     private LocalDateTime cancelledAt;
+     private String cancelReason;
+     private String type = "incomse";
++    // the project this row belongs to (ProjectService.linkFor); null = none
++    private String projectId;
+     private Map<String, String> image;
+ }
+diff --git a/src/main/java/com/mybudget/server/modules/Project.java b/src/main/java/com/mybudget/server/modules/Project.java
+new file mode 100644
+index 0000000..89cd796
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/modules/Project.java
+@@ -0,0 +1,39 @@
++package com.mybudget.server.modules;
++
++import com.mybudget.server.modules.enums.ProjectKind;
++import com.mybudget.server.modules.enums.ProjectStatus;
++import lombok.Getter;
++import lombok.NoArgsConstructor;
++import lombok.Setter;
++import org.springframework.data.annotation.CreatedDate;
++import org.springframework.data.annotation.Id;
++import org.springframework.data.mongodb.core.mapping.DBRef;
++import org.springframework.data.mongodb.core.mapping.Document;
++
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++
++// A project that earns money (a car to sell, an excavator, land with partners...).
++// It holds no money: incomes, expenses and transfers in the real accounts carry its id.
++@Getter
++@Setter
++@NoArgsConstructor
++@Document(collection = "projects")
++public class Project {
++    @Id
++    private String id;
++    @DBRef
++    private User user;
++    private String name;
++    private ProjectKind kind;
++    private ProjectStatus status;
++    private LocalDate startDate;
++    private LocalDate endDate;
++    private String notes;
++    // optional: what the user plans to spend, in one currency
++    private Double budget;
++    private String budgetCurrency;
++    @CreatedDate
++    private LocalDateTime createdAt;
++    private LocalDateTime closedAt;
++}
+diff --git a/src/main/java/com/mybudget/server/modules/Transfer.java b/src/main/java/com/mybudget/server/modules/Transfer.java
+index 235bc95..0ed24c3 100644
+--- a/src/main/java/com/mybudget/server/modules/Transfer.java
++++ b/src/main/java/com/mybudget/server/modules/Transfer.java
+@@ -38,6 +38,8 @@ public class Transfer {
+     private Long number;     // the reference number shown to people and in the statement (ReferenceNumbers)
+     private String currency;
+     private String type = "transfer";
++    // the project this transfer belongs to: its fees count as the project's (ProjectService.linkFor)
++    private String projectId;
+     private double exChangeRate;
+     private Map<String, String> image;
+ 
+diff --git a/src/main/java/com/mybudget/server/modules/UserPreferences.java b/src/main/java/com/mybudget/server/modules/UserPreferences.java
+index 8540aa6..a10fc6a 100644
+--- a/src/main/java/com/mybudget/server/modules/UserPreferences.java
++++ b/src/main/java/com/mybudget/server/modules/UserPreferences.java
+@@ -14,4 +14,6 @@ public class UserPreferences {
+     private String defaultAccountId;
+     // how amounts are shown: CODE (1 250 SEK) or SYMBOL (1 250 kr); null = CODE
+     private String amountDisplay;
++    // the projects feature: menu item and "Project" field in the forms; null = off
++    private Boolean projectsEnabled;
+ }
+diff --git a/src/main/java/com/mybudget/server/modules/enums/ProjectKind.java b/src/main/java/com/mybudget/server/modules/enums/ProjectKind.java
+new file mode 100644
+index 0000000..99690d1
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/modules/enums/ProjectKind.java
+@@ -0,0 +1,9 @@
++package com.mybudget.server.modules.enums;
++
++// Only a starting point for the page; every project can use everything
++public enum ProjectKind {
++    DEAL,      // one deal: buy a car, prepare it, sell it
++    SERVICE,   // work by the unit: an excavator by the hour
++    TRADING,   // goods bought and sold: cans of oil
++    MIXED      // anything else, land with partners...
++}
+diff --git a/src/main/java/com/mybudget/server/modules/enums/ProjectStatus.java b/src/main/java/com/mybudget/server/modules/enums/ProjectStatus.java
+new file mode 100644
+index 0000000..228b617
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/modules/enums/ProjectStatus.java
+@@ -0,0 +1,6 @@
++package com.mybudget.server.modules.enums;
++
++public enum ProjectStatus {
++    ACTIVE,  // new income and expenses can be linked to it
++    CLOSED   // finished: its numbers stay, nothing new is linked
++}
+diff --git a/src/main/java/com/mybudget/server/repositories/ExpenseRepository.java b/src/main/java/com/mybudget/server/repositories/ExpenseRepository.java
+index 6777b5d..dcde361 100644
+--- a/src/main/java/com/mybudget/server/repositories/ExpenseRepository.java
++++ b/src/main/java/com/mybudget/server/repositories/ExpenseRepository.java
+@@ -10,6 +10,8 @@ import java.util.List;
+ 
+ public interface ExpenseRepository extends MongoRepository<Expense, String> {
+     List<Expense> findAllByUser(User user);
++    List<Expense> findAllByUserAndProjectId(User user, String projectId);
++    List<Expense> findAllByUserAndProjectIdIsNotNull(User user);
+     List<Expense> findAllByAccount(Account account);
+     boolean existsByUserAndCategory(User user, String category);
+     void deleteAllByAccount(Account account);
+diff --git a/src/main/java/com/mybudget/server/repositories/IncomseRepository.java b/src/main/java/com/mybudget/server/repositories/IncomseRepository.java
+index 725ac12..b1ba0ab 100644
+--- a/src/main/java/com/mybudget/server/repositories/IncomseRepository.java
++++ b/src/main/java/com/mybudget/server/repositories/IncomseRepository.java
+@@ -12,6 +12,8 @@ public interface IncomseRepository extends MongoRepository<Incomse, String> {
+ 
+     List<Incomse> findAllByAccount(Account account);
+     List<Incomse> findAllByUser(User user);
++    List<Incomse> findAllByUserAndProjectId(User user, String projectId);
++    List<Incomse> findAllByUserAndProjectIdIsNotNull(User user);
+ 
+     boolean existsByUserAndCategory(User user, String category);
+     void deleteAllByAccount(Account account);
+diff --git a/src/main/java/com/mybudget/server/repositories/ProjectRepository.java b/src/main/java/com/mybudget/server/repositories/ProjectRepository.java
+new file mode 100644
+index 0000000..f939687
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/repositories/ProjectRepository.java
+@@ -0,0 +1,14 @@
++package com.mybudget.server.repositories;
++
++import com.mybudget.server.modules.Project;
++import com.mybudget.server.modules.User;
++import org.springframework.data.mongodb.repository.MongoRepository;
++
++import java.util.List;
++import java.util.Optional;
++
++public interface ProjectRepository extends MongoRepository<Project, String> {
++    List<Project> findByUserOrderByCreatedAtDesc(User user);
++    Optional<Project> findByIdAndUser(String id, User user);
++    long countByUser(User user);
++}
+diff --git a/src/main/java/com/mybudget/server/repositories/TransferRepository.java b/src/main/java/com/mybudget/server/repositories/TransferRepository.java
+index 578ea95..86b3d0d 100644
+--- a/src/main/java/com/mybudget/server/repositories/TransferRepository.java
++++ b/src/main/java/com/mybudget/server/repositories/TransferRepository.java
+@@ -13,6 +13,8 @@ public interface TransferRepository extends MongoRepository<Transfer, String> {
+     List<Transfer> findAllBySourceAccountOrDestinationAccountOrSendFeeAccountOrReceiveFeeAccount(
+             Account source, Account destination, Account sendFeeAccount, Account receiveFeeAccount);
+     List<Transfer> findAllByUser(String userId);
++    List<Transfer> findAllByUserAndProjectId(User user, String projectId);
++    List<Transfer> findAllByUserAndProjectIdIsNotNull(User user);
+     long countByUser(User user);
+     List<Transfer> findByUserAndCreatedAtBetween(User user, LocalDateTime date1, LocalDateTime date2);
+ }
+diff --git a/src/main/java/com/mybudget/server/services/admin/UserDeletionService.java b/src/main/java/com/mybudget/server/services/admin/UserDeletionService.java
+index fcf3619..5effe1e 100644
+--- a/src/main/java/com/mybudget/server/services/admin/UserDeletionService.java
++++ b/src/main/java/com/mybudget/server/services/admin/UserDeletionService.java
+@@ -68,6 +68,7 @@ public class UserDeletionService {
+         deleted.put("incomes", remove(byUser, Incomse.class));
+         deleted.put("expenses", remove(byUser, Expense.class));
+         deleted.put("accounts", remove(byUser, Account.class));
++        deleted.put("projects", remove(byUser, Project.class));
+         deleted.put("totalBalance", remove(new Query(Criteria.where("user").is(user.getId())), TotalBalance.class));
+         deleted.put("paymentRequests", remove(new Query(Criteria.where("userId").is(user.getId())), PaymentRequest.class));
+         deleted.put("verificationTokens", remove(new Query(Criteria.where("username").is(user.getUsername())), VerificationToken.class));
+diff --git a/src/main/java/com/mybudget/server/services/project/ProjectRules.java b/src/main/java/com/mybudget/server/services/project/ProjectRules.java
+new file mode 100644
+index 0000000..f0b0567
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/services/project/ProjectRules.java
+@@ -0,0 +1,57 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.modules.enums.ProjectKind;
++
++import java.time.LocalDate;
++import java.util.Locale;
++
++// Checks of what the user types for a project; throws IllegalArgumentException (400)
++public final class ProjectRules {
++
++    public static final int NAME_MAX = 100;
++    public static final int NOTES_MAX = 1000;
++
++    private ProjectRules() {
++    }
++
++    public static String name(String value) {
++        String name = value == null ? "" : value.trim();
++        if (name.isEmpty()) throw new IllegalArgumentException("A project needs a name");
++        if (name.length() > NAME_MAX) throw new IllegalArgumentException("The name is too long");
++        return name;
++    }
++
++    public static ProjectKind kind(String value) {
++        if (value == null || value.isBlank()) return ProjectKind.MIXED;
++        try {
++            return ProjectKind.valueOf(value.trim().toUpperCase(Locale.ROOT));
++        } catch (IllegalArgumentException e) {
++            throw new IllegalArgumentException("Unknown project kind: " + value);
++        }
++    }
++
++    public static String notes(String value) {
++        if (value == null || value.isBlank()) return null;
++        String notes = value.trim();
++        if (notes.length() > NOTES_MAX) throw new IllegalArgumentException("The notes are too long");
++        return notes;
++    }
++
++    public static void dates(LocalDate start, LocalDate end) {
++        if (start != null && end != null && end.isBefore(start)) {
++            throw new IllegalArgumentException("The end date is before the start date");
++        }
++    }
++
++    // null when there is no budget; a budget needs a currency and is not negative
++    public static Double budget(Double budget, String currency) {
++        if (budget == null || budget == 0) return null;
++        if (budget < 0 || budget.isNaN() || budget.isInfinite()) {
++            throw new IllegalArgumentException("The budget must be a positive amount");
++        }
++        if (currency == null || currency.isBlank()) {
++            throw new IllegalArgumentException("A budget needs a currency");
++        }
++        return budget;
++    }
++}
+diff --git a/src/main/java/com/mybudget/server/services/project/ProjectService.java b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+new file mode 100644
+index 0000000..a767883
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+@@ -0,0 +1,193 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.dto.project.ProjectRequest;
++import com.mybudget.server.dto.project.ProjectResponse;
++import com.mybudget.server.exeptions.ConflictException;
++import com.mybudget.server.exeptions.ResourceNotFoundException;
++import com.mybudget.server.modules.Expense;
++import com.mybudget.server.modules.Incomse;
++import com.mybudget.server.modules.Project;
++import com.mybudget.server.modules.Transfer;
++import com.mybudget.server.modules.User;
++import com.mybudget.server.modules.enums.ProjectStatus;
++import com.mybudget.server.repositories.ExpenseRepository;
++import com.mybudget.server.repositories.IncomseRepository;
++import com.mybudget.server.repositories.ProjectRepository;
++import com.mybudget.server.repositories.TransferRepository;
++import com.mybudget.server.services.currency.CurrencyCatalog;
++import com.mybudget.server.services.transactions.TransferEffects;
++import com.mybudget.server.util.Quotas;
++import com.mybudget.server.util.UserUtils;
++import lombok.RequiredArgsConstructor;
++import org.springframework.stereotype.Service;
++
++import java.time.LocalDateTime;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++@Service
++@RequiredArgsConstructor
++public class ProjectService {
++    private final ProjectRepository projectRepository;
++    private final IncomseRepository incomseRepository;
++    private final ExpenseRepository expenseRepository;
++    private final TransferRepository transferRepository;
++    private final CurrencyCatalog currencyCatalog;
++    private final UserUtils userUtils;
++
++    // ---------- read ----------
++
++    // all projects, newest first, with their numbers (one query per collection, not per project)
++    public List<ProjectResponse> list() {
++        User user = userUtils.getCurrentAuthenticatedUser();
++        Map<String, Linked> linked = new HashMap<>();
++        incomseRepository.findAllByUserAndProjectIdIsNotNull(user)
++                .forEach(i -> linked.computeIfAbsent(i.getProjectId(), k -> new Linked()).add(flowOf(i)));
++        expenseRepository.findAllByUserAndProjectIdIsNotNull(user)
++                .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(flowOf(e)));
++        transferRepository.findAllByUserAndProjectIdIsNotNull(user)
++                .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(flowsOf(t)));
++        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
++                .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
++                .toList();
++    }
++
++    public ProjectResponse get(String id) {
++        User user = userUtils.getCurrentAuthenticatedUser();
++        return toResponse(owned(id, user), linkedTo(id, user));
++    }
++
++    // ---------- write ----------
++
++    public ProjectResponse create(ProjectRequest request) {
++        User user = userUtils.getCurrentAuthenticatedUser();
++        Quotas.checkRoom("projects", projectRepository.countByUser(user), Quotas.PROJECTS);
++        Project project = new Project();
++        project.setUser(user);
++        project.setStatus(ProjectStatus.ACTIVE);
++        fill(project, request);
++        return toResponse(projectRepository.save(project), new Linked());
++    }
++
++    public ProjectResponse update(String id, ProjectRequest request) {
++        User user = userUtils.getCurrentAuthenticatedUser();
++        Project project = owned(id, user);
++        fill(project, request);
++        return toResponse(projectRepository.save(project), linkedTo(id, user));
++    }
++
++    // closed: its numbers stay, nothing new can be linked to it
++    public ProjectResponse close(String id) {
++        return setStatus(id, ProjectStatus.CLOSED);
++    }
++
++    public ProjectResponse reopen(String id) {
++        return setStatus(id, ProjectStatus.ACTIVE);
++    }
++
++    // only an empty project: one with transactions is closed instead, so no number is lost
++    public void delete(String id) {
++        User user = userUtils.getCurrentAuthenticatedUser();
++        Project project = owned(id, user);
++        if (linkedTo(id, user).rows > 0) {
++            throw new ConflictException("The project has transactions: close it instead");
++        }
++        projectRepository.delete(project);
++    }
++
++    // ---------- linking a transaction ----------
++
++    // The project id to store on an income, expense or transfer.
++    // requested: what the form sent ("" or null = no project); current: what the row has now.
++    // Keeping the current link is always fine; a new link needs an open project of this user.
++    public String linkFor(String requested, String current, User user) {
++        if (requested == null || requested.isBlank()) return null;
++        String id = requested.trim();
++        if (id.equals(current)) return id;
++        Project project = projectRepository.findByIdAndUser(id, user)
++                .orElseThrow(() -> new IllegalArgumentException("Unknown project"));
++        if (project.getStatus() == ProjectStatus.CLOSED) {
++            throw new IllegalArgumentException("The project is closed");
++        }
++        return id;
++    }
++
++    // ---------- helpers ----------
++
++    private ProjectResponse setStatus(String id, ProjectStatus status) {
++        User user = userUtils.getCurrentAuthenticatedUser();
++        Project project = owned(id, user);
++        project.setStatus(status);
++        project.setClosedAt(status == ProjectStatus.CLOSED ? LocalDateTime.now() : null);
++        return toResponse(projectRepository.save(project), linkedTo(id, user));
++    }
++
++    private void fill(Project project, ProjectRequest request) {
++        ProjectRules.dates(request.getStartDate(), request.getEndDate());
++        Double budget = ProjectRules.budget(request.getBudget(), request.getBudgetCurrency());
++        project.setName(ProjectRules.name(request.getName()));
++        project.setKind(ProjectRules.kind(request.getKind()));
++        project.setNotes(ProjectRules.notes(request.getNotes()));
++        project.setStartDate(request.getStartDate());
++        project.setEndDate(request.getEndDate());
++        project.setBudget(budget);
++        project.setBudgetCurrency(budget == null ? null : currencyCatalog.requireEnabled(request.getBudgetCurrency()));
++    }
++
++    private Project owned(String id, User user) {
++        return projectRepository.findByIdAndUser(id, user)
++                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
++    }
++
++    // the rows linked to one project and their money
++    private static final class Linked {
++        private final List<ProjectTotals.Flow> flows = new ArrayList<>();
++        private long rows;
++
++        void add(ProjectTotals.Flow flow) {
++            flows.add(flow);
++            rows++;
++        }
++
++        void add(List<ProjectTotals.Flow> transferFlows) {
++            flows.addAll(transferFlows);
++            rows++;
++        }
++    }
++
++    private Linked linkedTo(String projectId, User user) {
++        Linked linked = new Linked();
++        incomseRepository.findAllByUserAndProjectId(user, projectId).forEach(i -> linked.add(flowOf(i)));
++        expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(e -> linked.add(flowOf(e)));
++        transferRepository.findAllByUserAndProjectId(user, projectId).forEach(t -> linked.add(flowsOf(t)));
++        return linked;
++    }
++
++    private static ProjectTotals.Flow flowOf(Incomse income) {
++        return new ProjectTotals.Flow(income.getCurrency(), income.getAmount(), Boolean.TRUE.equals(income.getCancelled()));
++    }
++
++    private static ProjectTotals.Flow flowOf(Expense expense) {
++        return new ProjectTotals.Flow(expense.getCurrency(), -expense.getAmount(), Boolean.TRUE.equals(expense.getCancelled()));
++    }
++
++    // a transfer only moves the user's own money; for a project only its fees count
++    // (a fee paid is a cost, a fee received is money in); no fee = nothing to add
++    private static List<ProjectTotals.Flow> flowsOf(Transfer transfer) {
++        boolean cancelled = Boolean.TRUE.equals(transfer.getCancelled());
++        return List.of(
++                new ProjectTotals.Flow(TransferEffects.sendFeeCurrency(transfer),
++                        TransferEffects.signedFee(transfer.getSendFee(), transfer.getSendFeeDirection()), cancelled),
++                new ProjectTotals.Flow(TransferEffects.receiveFeeCurrency(transfer),
++                        TransferEffects.signedFee(transfer.getReceiveFee(), transfer.getReceiveFeeDirection()), cancelled));
++    }
++
++    private static ProjectResponse toResponse(Project p, Linked linked) {
++        return new ProjectResponse(p.getId(), p.getName(), p.getKind() == null ? null : p.getKind().name(),
++                p.getStatus() == null ? ProjectStatus.ACTIVE.name() : p.getStatus().name(),
++                p.getStartDate(), p.getEndDate(), p.getNotes(), p.getBudget(), p.getBudgetCurrency(),
++                p.getCreatedAt(), p.getClosedAt(), ProjectTotals.of(linked.flows), linked.rows);
++    }
++}
+diff --git a/src/main/java/com/mybudget/server/services/project/ProjectTotals.java b/src/main/java/com/mybudget/server/services/project/ProjectTotals.java
+new file mode 100644
+index 0000000..6e1a668
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/services/project/ProjectTotals.java
+@@ -0,0 +1,42 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.dto.project.ProjectTotal;
++
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++// Adds up a project's money per currency. A cancelled row and its reversal cancel out,
++// so over the whole project a cancelled row counts as nothing.
++public final class ProjectTotals {
++
++    // one movement of money: amount > 0 comes in, amount < 0 goes out
++    public record Flow(String currency, double amount, boolean cancelled) {
++    }
++
++    private ProjectTotals() {
++    }
++
++    public static List<ProjectTotal> of(List<Flow> flows) {
++        Map<String, double[]> byCurrency = new LinkedHashMap<>();
++        for (Flow flow : flows) {
++            if (flow == null || flow.cancelled() || flow.amount() == 0 || flow.currency() == null) continue;
++            double[] sums = byCurrency.computeIfAbsent(flow.currency(), c -> new double[2]);
++            if (flow.amount() > 0) sums[0] += flow.amount();
++            else sums[1] += -flow.amount();
++        }
++        List<ProjectTotal> totals = new ArrayList<>();
++        byCurrency.forEach((currency, sums) ->
++                totals.add(new ProjectTotal(currency, round(sums[0]), round(sums[1]), round(sums[0] - sums[1]))));
++        // the currency with the most money first, then by code
++        totals.sort(Comparator.comparingDouble((ProjectTotal t) -> -(t.moneyIn() + t.moneyOut()))
++                .thenComparing(ProjectTotal::currency));
++        return totals;
++    }
++
++    private static double round(double value) {
++        return Math.round(value * 100.0) / 100.0;
++    }
++}
+diff --git a/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java b/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
+index c36443c..bfa8ac4 100644
+--- a/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
++++ b/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
+@@ -1,5 +1,6 @@
+ package com.mybudget.server.services.transactions;
+ 
++import com.mybudget.server.services.project.ProjectService;
+ import com.mybudget.server.dto.expense.ExpenseRequest;
+ import com.mybudget.server.dto.expense.ExpenseResponse;
+ import com.mybudget.server.exeptions.ConflictException;
+@@ -32,6 +33,7 @@ public class ExpenseService {
+     private final AccountService accountService;
+     private final DebtMovementRepository debtMovementRepository;
+     private final ReferenceNumbers referenceNumbers;
++    private final ProjectService projectService;
+ 
+     @Transactional
+     public ExpenseResponse addExpense(ExpenseRequest expenseRequest) {
+@@ -44,6 +46,7 @@ public class ExpenseService {
+ 
+         expense.setUser(currentUser);
+         expense.setImage(expenseRequest.getImage());
++        expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
+ 
+         String accountId = expenseRequest.getAccount().getId();
+         Account account = accountRepository.findByIdAndUser(accountId, currentUser);
+@@ -101,6 +104,7 @@ public class ExpenseService {
+         double oldAmount = expense.getAmount();
+         double newAmount = expenseRequest.getAmount();
+         String newCurrency = AccountBalances.resolve(newAccount, expenseRequest.getCurrency());
++        String projectId = projectService.linkFor(expenseRequest.getProjectId(), expense.getProjectId(), currentUser);
+ 
+         // undo the old record, then apply the new one (same account: both on the same object)
+         if (oldAccount != null) {
+@@ -118,6 +122,7 @@ public class ExpenseService {
+                 expense.setCreatedAt(expenseRequest.getCreatedAt());
+             }
+             expense.setCurrency(newCurrency);
++            expense.setProjectId(projectId);
+             return mapToExpenseResponse(expenseRepository.save(expense));
+         } catch (RuntimeException e) {
+             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
+diff --git a/src/main/java/com/mybudget/server/services/transactions/IncomeService.java b/src/main/java/com/mybudget/server/services/transactions/IncomeService.java
+index 65c5be3..5d98358 100644
+--- a/src/main/java/com/mybudget/server/services/transactions/IncomeService.java
++++ b/src/main/java/com/mybudget/server/services/transactions/IncomeService.java
+@@ -1,6 +1,7 @@
+ package com.mybudget.server.services.transactions;
+ 
+ 
++import com.mybudget.server.services.project.ProjectService;
+ import com.mybudget.server.dto.incomse.IncomseRequset;
+ import com.mybudget.server.dto.incomse.IncomseResponse;
+ import com.mybudget.server.exeptions.ConflictException;
+@@ -33,6 +34,7 @@ public class IncomeService {
+     private final AccountRepository accountRepository;
+     private final DebtMovementRepository debtMovementRepository;
+     private final ReferenceNumbers referenceNumbers;
++    private final ProjectService projectService;
+ 
+     @Transactional
+     public IncomseResponse addInccme(IncomseRequset incomseRequest) {
+@@ -44,6 +46,7 @@ public class IncomeService {
+         incomse.setDescription(cleanDescription(incomseRequest.getDescription()));
+         incomse.setImage(incomseRequest.getImage());
+         incomse.setUser(currentUser);
++        incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
+ 
+         String accountId = incomseRequest.getAccount().getId();
+         Account account = accountRepository.findByIdAndUser(accountId, currentUser);
+@@ -112,6 +115,7 @@ public class IncomeService {
+         double oldAmount = incomse.getAmount();
+         double newAmount = requset.getAmount();
+         String newCurrency = AccountBalances.resolve(newAccount, requset.getCurrency());
++        String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);
+ 
+         // undo the old record, then apply the new one (same account: both on the same object)
+         if (oldAccount != null) {
+@@ -129,6 +133,7 @@ public class IncomeService {
+                 incomse.setCreatedAt(requset.getCreatedAt());
+             }
+             incomse.setCurrency(newCurrency);
++            incomse.setProjectId(projectId);
+             return mapToIncomseResponse(incomseRepository.save(incomse));
+         } catch (RuntimeException e) {
+             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);
+diff --git a/src/main/java/com/mybudget/server/services/transactions/TransferService.java b/src/main/java/com/mybudget/server/services/transactions/TransferService.java
+index c2a3c94..b5d325a 100644
+--- a/src/main/java/com/mybudget/server/services/transactions/TransferService.java
++++ b/src/main/java/com/mybudget/server/services/transactions/TransferService.java
+@@ -1,5 +1,6 @@
+ package com.mybudget.server.services.transactions;
+ 
++import com.mybudget.server.services.project.ProjectService;
+ import com.mybudget.server.dto.transfer.TransferRequest;
+ import com.mybudget.server.dto.transfer.TransferResponse;
+ import com.mybudget.server.exeptions.ResourceNotFoundException;
+@@ -29,6 +30,7 @@ public class TransferService {
+     private final AccountService accountService;
+     private final ReferenceNumbers referenceNumbers;
+     private final ExchangeRateService exchangeRateService;
++    private final ProjectService projectService;
+ 
+     public TransferResponse executeTransfer(TransferRequest request) {
+         return create(request, userUtils.getCurrentAuthenticatedUser(), true);
+@@ -181,6 +183,7 @@ public class TransferService {
+         transfer.setCurrency(sourceCurrency);
+         transfer.setDescription(request.getDescription());
+         transfer.setImage(request.getImage());
++        transfer.setProjectId(projectService.linkFor(request.getProjectId(), transfer.getProjectId(), user));
+ 
+         double sendFee = feeValue(request.getSendFee());
+         transfer.setSendFee(sendFee);
+diff --git a/src/main/java/com/mybudget/server/services/user/PreferencesService.java b/src/main/java/com/mybudget/server/services/user/PreferencesService.java
+index faed2b1..5d0822e 100644
+--- a/src/main/java/com/mybudget/server/services/user/PreferencesService.java
++++ b/src/main/java/com/mybudget/server/services/user/PreferencesService.java
+@@ -49,6 +49,9 @@ public class PreferencesService {
+         preferences.setFirstDayOfWeek(firstDay);
+         preferences.setDefaultAccountId(accountId);
+         preferences.setAmountDisplay(amountDisplay);
++        if (request.getProjectsEnabled() != null) {
++            preferences.setProjectsEnabled(request.getProjectsEnabled());
++        }
+         authenticatedUser.setPreferences(preferences);
+         return toResponse(userRepository.save(authenticatedUser));
+     }
+@@ -72,13 +75,14 @@ public class PreferencesService {
+     private PreferencesResponse toResponse(User user) {
+         UserPreferences p = user.getPreferences();
+         if (p == null) {
+-            return new PreferencesResponse(null, null, null, null, null);
++            return new PreferencesResponse(null, null, null, null, null, false);
+         }
+         String accountId = p.getDefaultAccountId() != null
+                 && isUsable(accountRepository.findByIdAndUser(p.getDefaultAccountId(), user))
+                 ? p.getDefaultAccountId() : null;
+         return new PreferencesResponse(p.getLanguage(), p.getBaseCurrency(), p.getFirstDayOfWeek(), accountId,
+-                p.getAmountDisplay());    }
++                p.getAmountDisplay(), Boolean.TRUE.equals(p.getProjectsEnabled()));
++    }
+ 
+     private boolean isUsable(Account account) {
+         return account != null
+diff --git a/src/main/java/com/mybudget/server/util/Quotas.java b/src/main/java/com/mybudget/server/util/Quotas.java
+index 7bae4ec..97ccf4f 100644
+--- a/src/main/java/com/mybudget/server/util/Quotas.java
++++ b/src/main/java/com/mybudget/server/util/Quotas.java
+@@ -10,6 +10,7 @@ public final class Quotas {
+     public static final int CATEGORIES = 100;
+     public static final int SCHEDULES = 100;
+     public static final int DEBTS = 200;
++    public static final int PROJECTS = 50;
+ 
+     private Quotas() {
+     }
+diff --git a/src/test/java/com/mybudget/server/services/project/ProjectRulesTest.java b/src/test/java/com/mybudget/server/services/project/ProjectRulesTest.java
+new file mode 100644
+index 0000000..6fbffbf
+--- /dev/null
++++ b/src/test/java/com/mybudget/server/services/project/ProjectRulesTest.java
+@@ -0,0 +1,48 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.modules.enums.ProjectKind;
++import org.junit.jupiter.api.Test;
++
++import java.time.LocalDate;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class ProjectRulesTest {
++
++    @Test
++    void nameIsTrimmedAndNeeded() {
++        assertEquals("Used car", ProjectRules.name("  Used car "));
++        assertThrows(IllegalArgumentException.class, () -> ProjectRules.name("   "));
++        assertThrows(IllegalArgumentException.class, () -> ProjectRules.name("x".repeat(ProjectRules.NAME_MAX + 1)));
++    }
++
++    @Test
++    void kindDefaultsToMixed() {
++        assertEquals(ProjectKind.MIXED, ProjectRules.kind(null));
++        assertEquals(ProjectKind.SERVICE, ProjectRules.kind("service"));
++        assertThrows(IllegalArgumentException.class, () -> ProjectRules.kind("SHIP"));
++    }
++
++    @Test
++    void endNotBeforeStart() {
++        LocalDate start = LocalDate.of(2026, 11, 1);
++        assertDoesNotThrow(() -> ProjectRules.dates(start, start));
++        assertDoesNotThrow(() -> ProjectRules.dates(start, null));
++        assertThrows(IllegalArgumentException.class, () -> ProjectRules.dates(start, start.minusDays(1)));
++    }
++
++    @Test
++    void budgetNeedsACurrency() {
++        assertNull(ProjectRules.budget(null, null));
++        assertNull(ProjectRules.budget(0.0, null));
++        assertEquals(5000.0, ProjectRules.budget(5000.0, "USD"));
++        assertThrows(IllegalArgumentException.class, () -> ProjectRules.budget(5000.0, ""));
++        assertThrows(IllegalArgumentException.class, () -> ProjectRules.budget(-1.0, "USD"));
++    }
++
++    @Test
++    void emptyNotesAreNull() {
++        assertNull(ProjectRules.notes("  "));
++        assertEquals("by the lake", ProjectRules.notes(" by the lake "));
++    }
++}
+diff --git a/src/test/java/com/mybudget/server/services/project/ProjectTotalsTest.java b/src/test/java/com/mybudget/server/services/project/ProjectTotalsTest.java
+new file mode 100644
+index 0000000..f2b42e1
+--- /dev/null
++++ b/src/test/java/com/mybudget/server/services/project/ProjectTotalsTest.java
+@@ -0,0 +1,49 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.dto.project.ProjectTotal;
++import org.junit.jupiter.api.Test;
++
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class ProjectTotalsTest {
++
++    private static ProjectTotals.Flow flow(String currency, double amount) {
++        return new ProjectTotals.Flow(currency, amount, false);
++    }
++
++    @Test
++    void inOutAndProfitPerCurrency() {
++        List<ProjectTotal> totals = ProjectTotals.of(List.of(
++                flow("USD", -2500),   // the car
++                flow("USD", -300.5),  // repairs
++                flow("USD", 3200),    // sold
++                flow("SEK", -450)));  // papers, paid in SEK
++        assertEquals(List.of(
++                new ProjectTotal("USD", 3200, 2800.5, 399.5),
++                new ProjectTotal("SEK", 0, 450, -450)), totals);
++    }
++
++    @Test
++    void cancelledRowsAndEmptyFeesCountForNothing() {
++        List<ProjectTotal> totals = ProjectTotals.of(List.of(
++                flow("EUR", -100),
++                new ProjectTotals.Flow("EUR", -999, true),
++                flow("EUR", 0),
++                flow(null, 0)));
++        assertEquals(List.of(new ProjectTotal("EUR", 0, 100, -100)), totals);
++    }
++
++    @Test
++    void noRowsNoTotals() {
++        assertTrue(ProjectTotals.of(List.of()).isEmpty());
++    }
++
++    @Test
++    void centsAreRounded() {
++        List<ProjectTotal> totals = ProjectTotals.of(List.of(flow("USD", 0.1), flow("USD", 0.2)));
++        assertEquals(0.3, totals.get(0).moneyIn());
++    }
++}
