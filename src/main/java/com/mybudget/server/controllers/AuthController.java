@@ -31,6 +31,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import com.mybudget.server.services.auth.TurnstileVerifier;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -55,9 +56,14 @@ public class AuthController {
     private final SubscriptionService subscriptionService;
     private final PasswordResetService passwordResetService;
     private final LoginAttempts loginAttempts = new LoginAttempts();
+    private final TurnstileVerifier turnstileVerifier;
 
     @PostMapping("register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest registerRequest) {
+        // a person, not a script, before any email is sent
+        if (!turnstileVerifier.verify(registerRequest.getCaptchaToken())) {
+            return ResponseEntity.badRequest().body(Map.of("code", "CAPTCHA_FAILED"));
+        }
         // check if username already exists
         if (userService.existsByUsername(registerRequest.getUsername())) {
             return ResponseEntity
@@ -111,6 +117,12 @@ public class AuthController {
                     .status(HttpStatus.TOO_MANY_REQUESTS)
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(locked))
                     .body(Map.of("code", "TOO_MANY_ATTEMPTS", "retryAfter", locked));
+        }
+
+        // after wrong passwords, the page must show the CAPTCHA and send its token
+        if (loginAttempts.needsCaptcha(authRequest.getUsername(), System.currentTimeMillis())
+                && !turnstileVerifier.verify(authRequest.getCaptchaToken())) {
+            return ResponseEntity.badRequest().body(Map.of("code", "CAPTCHA_REQUIRED"));
         }
         try {
             // authenticate user

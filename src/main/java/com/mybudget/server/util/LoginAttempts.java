@@ -13,6 +13,8 @@ public class LoginAttempts {
     public static final int MAX_FAILURES = 5;
     public static final long WINDOW_MS = 15 * 60_000;
     private static final int CLEANUP_THRESHOLD = 10_000;
+    // from this many wrong passwords, the next try needs the CAPTCHA
+    public static final int CAPTCHA_AFTER = 2;
 
     private final ConcurrentHashMap<String, Deque<Long>> failures = new ConcurrentHashMap<>();
 
@@ -27,6 +29,22 @@ public class LoginAttempts {
             return Math.max(1, (waitMs + 999) / 1000);
         }
     }
+
+
+    // wrong passwords for this email in the last WINDOW_MS
+    public int failures(String email, long nowMs) {
+        Deque<Long> times = failures.get(key(email));
+        if (times == null) return 0;
+        synchronized (times) {
+            drop(times, nowMs);
+            return times.size();
+        }
+    }
+
+    public boolean needsCaptcha(String email, long nowMs) {
+        return failures(email, nowMs) >= CAPTCHA_AFTER;
+    }
+
 
     public void failed(String email, long nowMs) {
         Deque<Long> times = failures.computeIfAbsent(key(email), k -> new ArrayDeque<>());

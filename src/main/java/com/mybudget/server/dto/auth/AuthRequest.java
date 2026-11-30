@@ -10,6 +10,11 @@ public class AuthRequest {
     @NotBlank
     private String password;
 
+
+    // the Turnstile token from the page; checked only when needed
+    private String captchaToken;
+
+
     public AuthRequest(String username, String password) {
         this.username = username;
         this.password = password;
@@ -22,4 +27,13 @@ public class AuthRequest {
     public @NotBlank String getPassword() {
         return password;
     }
+
+    public String getCaptchaToken() {
+        return captchaToken;
+    }
+
+    public void setCaptchaToken(String captchaToken) {
+        this.captchaToken = captchaToken;
+    }
+
 }

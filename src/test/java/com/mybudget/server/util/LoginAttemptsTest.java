@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class LoginAttemptsTest {
 
@@ -46,5 +47,22 @@ class LoginAttemptsTest {
         for (int i = 0; i < LoginAttempts.MAX_FAILURES - 1; i++) attempts.failed("ali@x.com", NOW);
         attempts.failed("ali@x.com", NOW + 16 * MINUTE);
         assertEquals(0, attempts.retryAfter("ali@x.com", NOW + 16 * MINUTE));
+    }
+
+    @Test
+    void theCaptchaIsNeededFromTheSecondWrongPassword() {
+        LoginAttempts attempts = new LoginAttempts();
+        assertFalse(attempts.needsCaptcha("ali@x.com", NOW));
+        attempts.failed("ali@x.com", NOW);
+        assertFalse(attempts.needsCaptcha("ali@x.com", NOW));
+        attempts.failed("ali@x.com", NOW + MINUTE);
+        assertTrue(attempts.needsCaptcha("ALI@x.com", NOW + MINUTE));
+        // the failures get old: no CAPTCHA any more
+        assertFalse(attempts.needsCaptcha("ali@x.com", NOW + LoginAttempts.WINDOW_MS + MINUTE));
+        // a correct password clears it
+        attempts.failed("sara@x.com", NOW);
+        attempts.failed("sara@x.com", NOW);
+        attempts.succeeded("sara@x.com");
+        assertFalse(attempts.needsCaptcha("sara@x.com", NOW));
     }
 }
