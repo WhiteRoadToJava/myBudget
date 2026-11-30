@@ -47,7 +47,7 @@ public class IncomeService {
         incomse.setImage(incomseRequest.getImage());
         incomse.setUser(currentUser);
         incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
-
+        incomse.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
         String accountId = incomseRequest.getAccount().getId();
         Account account = accountRepository.findByIdAndUser(accountId, currentUser);
         if (account == null) {
@@ -116,7 +116,7 @@ public class IncomeService {
         double newAmount = requset.getAmount();
         String newCurrency = AccountBalances.resolve(newAccount, requset.getCurrency());
         String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);
-
+        String partnerId = projectService.partnerFor(projectId, requset.getPartnerId(), currentUser);
         // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
@@ -134,6 +134,7 @@ public class IncomeService {
             }
             incomse.setCurrency(newCurrency);
             incomse.setProjectId(projectId);
+            incomse.setPartnerId(partnerId);
             return mapToIncomseResponse(incomseRepository.save(incomse));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);
@@ -256,7 +257,8 @@ public class IncomeService {
                 image,
                 incomse.getDescription(),
                 currencyOf(incomse),
-                incomse.getProjectId()
+                incomse.getProjectId(),
+                incomse.getPartnerId()
         );
     }
 

@@ -46,6 +46,7 @@ public class ExpenseService {
 
         expense.setUser(currentUser);
         expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
+        expense.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
 
         expense.setImage(expenseRequest.getImage());
 
@@ -105,8 +106,8 @@ public class ExpenseService {
         double oldAmount = expense.getAmount();
         double newAmount = request.getAmount();
         String newCurrency = AccountBalances.resolve(newAccount, request.getCurrency());
-
         String projectId = projectService.linkFor(request.getProjectId(), expense.getProjectId(), currentUser);
+        String partnerId = projectService.partnerFor(projectId, request.getPartnerId(), currentUser);
 
         // undo the old record, then apply the new one (same account: both on the same object)
         // undo the old record, then apply the new one (same account: both on the same object)
@@ -126,6 +127,7 @@ public class ExpenseService {
             }
             expense.setCurrency(newCurrency);
             expense.setProjectId(projectId);
+            expense.setPartnerId(partnerId);
             return mapToExpenseResponse(expenseRepository.save(expense));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
@@ -255,7 +257,8 @@ public class ExpenseService {
                 imageUrl,
                 expense.getDescription(),
                 currencyOf(expense),
-                expense.getProjectId()
+                expense.getProjectId(),
+                expense.getPartnerId()
         );
     }
 

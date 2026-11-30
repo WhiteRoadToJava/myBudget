@@ -184,6 +184,8 @@ public class TransferService {
         transfer.setDescription(request.getDescription());
         transfer.setImage(request.getImage());
         transfer.setProjectId(projectService.linkFor(request.getProjectId(), transfer.getProjectId(), user));
+        transfer.setPartnerId(projectService.partnerFor(transfer.getProjectId(), request.getPartnerId(), user));
+        transfer.setPartnerRole(ProjectService.roleFor(transfer.getPartnerId(), request.getPartnerRole()));
 
 
         double sendFee = feeValue(request.getSendFee());
@@ -287,7 +289,9 @@ public class TransferService {
                 TransferEffects.destinationCurrency(transfer),
                 TransferEffects.sendFeeCurrency(transfer),
                 TransferEffects.receiveFeeCurrency(transfer),
-                transfer.getProjectId()
+                transfer.getProjectId(),
+                transfer.getPartnerId(),
+                transfer.getPartnerRole() == null ? null : transfer.getPartnerRole().name()
         );
     }
 

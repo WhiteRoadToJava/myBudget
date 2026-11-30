@@ -46,6 +46,13 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.reopen(id));
     }
 
+    // the whole partners list; the shares add up to 100
+    @PutMapping("/{id}/partners")
+    public ResponseEntity<ProjectResponse> updatePartners(@PathVariable String id,
+                                                          @RequestBody List<PartnerRequest> partners) {
+        return ResponseEntity.ok(projectService.updatePartners(id, partners));
+    }
+
     // only a project without transactions; otherwise 409 and the page offers to close it
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {

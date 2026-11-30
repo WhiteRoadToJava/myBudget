@@ -12,6 +12,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 // A project that earns money (a car to sell, an excavator, land with partners...).
 // It holds no money: incomes, expenses and transfers in the real accounts carry its id.
@@ -36,4 +38,6 @@ public class Project {
     @CreatedDate
     private LocalDateTime createdAt;
     private LocalDateTime closedAt;
+    // the partners (investors) and their shares of the profit; empty = no partners
+    private List<ProjectPartner> partners = new ArrayList<>();
 }

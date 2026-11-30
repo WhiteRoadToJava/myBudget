@@ -77,30 +77,24 @@
         }
 
         public IncomseRequset mapToIncomstRequest(Schedule schedule){
-            return new IncomseRequset(
-                    schedule.getAmountSend().doubleValue(),
-                    schedule.getCategory(),
-                    schedule.getUser(),
-                    schedule.getSourceAccount(),
-                    schedule.getDescription(),
-                    null,
-                    null,
-                    schedule.getSourceCurrency(),
-                    null
-            );
+            IncomseRequset request = new IncomseRequset();
+            request.setAmount(schedule.getAmountSend().doubleValue());
+            request.setCategory(schedule.getCategory());
+            request.setUser(schedule.getUser());
+            request.setAccount(schedule.getSourceAccount());
+            request.setDescription(schedule.getDescription());
+            request.setCurrency(schedule.getSourceCurrency());
+            return request;
         }
         public ExpenseRequest mapToExpenseRequest(Schedule schedule){
-            return new ExpenseRequest(
-                    schedule.getAmountSend().doubleValue(),
-                    schedule.getCategory(),
-                    schedule.getUser(),
-                    schedule.getSourceAccount(),
-                    schedule.getDescription(),
-                    null,
-                    null,
-                    schedule.getSourceCurrency(),
-                    null
-            );
+            ExpenseRequest request = new ExpenseRequest();
+            request.setAmount(schedule.getAmountSend().doubleValue());
+            request.setCategory(schedule.getCategory());
+            request.setUser(schedule.getUser());
+            request.setAccount(schedule.getSourceAccount());
+            request.setDescription(schedule.getDescription());
+            request.setCurrency(schedule.getSourceCurrency());
+            return request;
         }
         // Setters instead of the all-args constructor: TransferRequest has more fields now
         // (the fees), and a positional constructor breaks every time a field is added.

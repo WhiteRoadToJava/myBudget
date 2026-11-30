@@ -19,6 +19,9 @@ public record ProjectResponse(
         // one line per currency, most money first
         List<ProjectTotal> totals,
         // rows linked to the project, cancelled ones included
-        long transactions
+        long transactions,
+        // each partner: share, capital, part of the profit, received, due (per currency)
+        List<PartnerBalance> partners
+
 ) {
 }

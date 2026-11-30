@@ -2,18 +2,13 @@ package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.ProjectRequest;
 import com.mybudget.server.dto.project.ProjectResponse;
+import com.mybudget.server.dto.project.ProjectTotal;
 import com.mybudget.server.exeptions.ConflictException;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
-import com.mybudget.server.modules.Expense;
-import com.mybudget.server.modules.Incomse;
-import com.mybudget.server.modules.Project;
-import com.mybudget.server.modules.Transfer;
-import com.mybudget.server.modules.User;
+import com.mybudget.server.modules.*;
+import com.mybudget.server.modules.enums.PartnerRole;
 import com.mybudget.server.modules.enums.ProjectStatus;
-import com.mybudget.server.repositories.ExpenseRepository;
-import com.mybudget.server.repositories.IncomseRepository;
-import com.mybudget.server.repositories.ProjectRepository;
-import com.mybudget.server.repositories.TransferRepository;
+import com.mybudget.server.repositories.*;
 import com.mybudget.server.services.currency.CurrencyCatalog;
 import com.mybudget.server.services.transactions.TransferEffects;
 import com.mybudget.server.util.Quotas;
@@ -22,10 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +29,7 @@ public class ProjectService {
     private final TransferRepository transferRepository;
     private final CurrencyCatalog currencyCatalog;
     private final UserUtils userUtils;
+    private final AccountRepository accountRepository;
 
     // ---------- read ----------
 
@@ -114,7 +108,60 @@ public class ProjectService {
         return id;
     }
 
+    // ---------- partners ----------
+
+    // the whole partners list at once (shares add up to 100). A partner who has transactions
+    // in the project cannot be removed: his money would be lost from the numbers.
+    public ProjectResponse updatePartners(String id, List<PartnerRequest> requested) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        List<ProjectPartner> partners = ProjectPartners.clean(requested);
+        for (ProjectPartner partner : partners) {
+            if (partner.getAccountId() != null && !ownsAccount(partner.getAccountId(), user)) {
+                throw new IllegalArgumentException("Unknown account");
+            }
+        }
+        Linked linked = linkedTo(id, user);
+        Set<String> kept = partners.stream().map(ProjectPartner::getId).collect(Collectors.toSet());
+        for (String used : linked.partnerIds) {
+            if (!kept.contains(used)) {
+                throw new ConflictException("A partner with transactions cannot be removed");
+            }
+        }
+        project.setPartners(partners);
+        return toResponse(projectRepository.save(project), linked);
+    }
+
+    // The partner id to store on a row: one of the project's partners, or null.
+    public String partnerFor(String projectId, String requested, User user) {
+        if (requested == null || requested.isBlank()) return null;
+        if (projectId == null) throw new IllegalArgumentException("A partner needs a project");
+        String id = requested.trim();
+        Project project = owned(projectId, user);
+        boolean known = project.getPartners() != null
+                && project.getPartners().stream().anyMatch(p -> id.equals(p.getId()));
+        if (!known) throw new IllegalArgumentException("Unknown partner");
+        return id;
+    }
+
+    // a transfer with a partner says what it is: CAPITAL or DISTRIBUTION
+    public static PartnerRole roleFor(String partnerId, String role) {
+        if (partnerId == null) return null;
+        if (role == null || role.isBlank()) throw new IllegalArgumentException("Capital or distribution?");
+        try {
+            return PartnerRole.valueOf(role.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unknown partner role: " + role);
+        }
+    }
+
     // ---------- helpers ----------
+
+    private boolean ownsAccount(String accountId, User user) {
+        return accountRepository.findById(accountId)
+                .map(a -> a.getUser() != null && user.getId().equals(a.getUser().getId()))
+                .orElse(false);
+    }
 
     private ProjectResponse setStatus(String id, ProjectStatus status) {
         User user = userUtils.getCurrentAuthenticatedUser();
@@ -143,8 +190,10 @@ public class ProjectService {
 
     // the rows linked to one project and their money
     private static final class Linked {
-        private final List<ProjectTotals.Flow> flows = new ArrayList<>();
+        private final List<PartnerBalances.PartnerFlow> partnerFlows = new ArrayList<>();
+        private final Set<String> partnerIds = new HashSet<>();
         private long rows;
+
 
         void add(ProjectTotals.Flow flow) {
             flows.add(flow);
@@ -155,13 +204,46 @@ public class ProjectService {
             flows.addAll(transferFlows);
             rows++;
         }
+
+        // a partner's money (cancelled rows count for nothing, like in the totals)
+        void partner(String partnerId, String currency, double amount, boolean capital, Boolean cancelled) {
+            if (partnerId == null) return;
+            partnerIds.add(partnerId);
+            if (Boolean.TRUE.equals(cancelled)) return;
+            partnerFlows.add(new PartnerBalances.PartnerFlow(partnerId, currency, amount, capital));
+        }
+
+        void add(Incomse income) {
+            add(flowOf(income));
+            // income the partner took himself: received by him
+            partner(income.getPartnerId(), income.getCurrency(), income.getAmount(), false, income.getCancelled());
+        }
+
+        void add(Expense expense) {
+            add(flowOf(expense));
+            // a cost the partner paid himself: his capital
+            partner(expense.getPartnerId(), expense.getCurrency(), expense.getAmount(), true, expense.getCancelled());
+        }
+
+        void add(Transfer transfer) {
+            add(flowsOf(transfer));
+            if (transfer.getPartnerRole() == PartnerRole.CAPITAL) {
+                // from the partner's account: what he sent
+                partner(transfer.getPartnerId(), transfer.getSourceCurrency(),
+                        transfer.getAmountSent() == null ? 0 : transfer.getAmountSent(), true, transfer.getCancelled());
+            } else if (transfer.getPartnerRole() == PartnerRole.DISTRIBUTION) {
+                // to the partner's account: what he received
+                partner(transfer.getPartnerId(), transfer.getDestinationCurrency(),
+                        transfer.getAmountReceived(), false, transfer.getCancelled());
+            }
+        }
     }
 
     private Linked linkedTo(String projectId, User user) {
         Linked linked = new Linked();
-        incomseRepository.findAllByUserAndProjectId(user, projectId).forEach(i -> linked.add(flowOf(i)));
-        expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(e -> linked.add(flowOf(e)));
-        transferRepository.findAllByUserAndProjectId(user, projectId).forEach(t -> linked.add(flowsOf(t)));
+        incomseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
+        expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
+        transferRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         return linked;
     }
 
@@ -185,9 +267,11 @@ public class ProjectService {
     }
 
     private static ProjectResponse toResponse(Project p, Linked linked) {
+        List<ProjectTotal> totals = ProjectTotals.of(linked.flows);
         return new ProjectResponse(p.getId(), p.getName(), p.getKind() == null ? null : p.getKind().name(),
                 p.getStatus() == null ? ProjectStatus.ACTIVE.name() : p.getStatus().name(),
                 p.getStartDate(), p.getEndDate(), p.getNotes(), p.getBudget(), p.getBudgetCurrency(),
-                p.getCreatedAt(), p.getClosedAt(), ProjectTotals.of(linked.flows), linked.rows);
+                p.getCreatedAt(), p.getClosedAt(), totals, linked.rows,
+                PartnerBalances.of(p.getPartners(), totals, linked.partnerFlows));
     }
 }

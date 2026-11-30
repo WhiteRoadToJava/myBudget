@@ -71,6 +71,8 @@ public class AccountMapper {
         markCancelled(row, transfer.getCancelled(), transfer.getCancelledAt(), transfer.getCancelReason() );
         row.setNumber(transfer.getNumber());
         row.setProjectId(transfer.getProjectId());
+        row.setPartnerId(transfer.getPartnerId());
+        row.setPartnerRole(transfer.getPartnerRole() == null ? null : transfer.getPartnerRole().name());
         return row;
     }
 
@@ -150,6 +152,7 @@ public class AccountMapper {
         markCancelled(row, incomse.getCancelled(), incomse.getCancelledAt(), incomse.getCancelReason());
         row.setNumber(incomse.getNumber());
         row.setProjectId(incomse.getProjectId());
+        row.setPartnerId(incomse.getPartnerId());
         return row;
     }
     public Transaction mapExpenseToTransaction(Expense expense) {
@@ -182,6 +185,7 @@ public class AccountMapper {
         markCancelled(row, expense.getCancelled(), expense.getCancelledAt() ,expense.getCancelReason());
         row.setNumber(expense.getNumber());
         row.setProjectId(expense.getProjectId());
+        row.setPartnerId(expense.getPartnerId());
         return row;
     }
 
@@ -246,6 +250,8 @@ public class AccountMapper {
                 null,
                 movement.getNumber(),
                 false,
+                null,
+                null,
                 null
         );
     }

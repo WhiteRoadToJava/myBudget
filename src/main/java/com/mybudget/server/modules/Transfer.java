@@ -1,6 +1,7 @@
 package com.mybudget.server.modules;
 
 import com.mybudget.server.modules.enums.FeeDirection;
+import com.mybudget.server.modules.enums.PartnerRole;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -40,6 +41,9 @@ public class Transfer {
     private String type = "transfer";
     // the project this row belongs to (ProjectService.linkFor); null = none
     private String projectId;
+    // a partner's money: CAPITAL (he puts it in) or DISTRIBUTION (he is paid); null = none
+    private String partnerId;
+    private PartnerRole partnerRole;
     private double exChangeRate;
     private Map<String, String> image;
 

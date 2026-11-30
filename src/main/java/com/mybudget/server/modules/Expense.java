@@ -39,4 +39,6 @@ public class Expense {
     private String type= "expense";
     // the project this row belongs to (ProjectService.linkFor); null = none
     private String projectId;
+    // the partner paid this cost himself (it counts as his capital); null = none
+    private String partnerId;
 }
