@@ -19,5 +19,5 @@ public interface ScheduleRepository extends MongoRepository<Schedule, String> {
     boolean existsByUserAndCategoryAndTransactionTypesContaining(User user, String category, TransactionType type);
 
     void deleteAllBySourceAccountOrDestinationAccount(Account sourceAccount, Account destinationAccount);
-
+    long countByUser(User user);
 }

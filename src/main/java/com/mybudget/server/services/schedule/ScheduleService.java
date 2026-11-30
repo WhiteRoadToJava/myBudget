@@ -22,6 +22,7 @@ import com.mybudget.server.services.transactions.IncomeService;
 import com.mybudget.server.services.transactions.TransferService;
 import com.mybudget.server.services.debt.DebtService;
 import com.mybudget.server.services.subscription.SubscriptionService;
+import com.mybudget.server.util.Quotas;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +54,7 @@ public class ScheduleService {
 
     public ScheduleResponse executeSchedule(ScheduleRequest request) {
         User currentUser = userUtils.getCurrentAuthenticatedUser();
-
+        Quotas.checkRoom("schedules", scheduleRepository.countByUser(currentUser), Quotas.SCHEDULES);
         // reject an invalid schedule now, instead of letting it fail silently at 08:00
         validateNewSchedule(request);
         boolean isTransfer = request.getTransactionTypes().contains(TransactionType.TRANSFER);

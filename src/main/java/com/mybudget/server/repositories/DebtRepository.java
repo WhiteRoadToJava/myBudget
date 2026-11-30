@@ -11,4 +11,5 @@ public interface DebtRepository extends MongoRepository<Debt, String> {
     List<Debt> findByUserOrderByStartDateDesc(User user);
 
     Optional<Debt> findByIdAndUser(String id, User user);
+    long countByUser(User user);
 }
