@@ -1,5 +1,6 @@
 package com.mybudget.server.controllers;
 
+import com.mybudget.server.dto.project.PartnerRequest;
 import com.mybudget.server.dto.project.ProjectRequest;
 import com.mybudget.server.dto.project.ProjectResponse;
 import com.mybudget.server.services.project.ProjectService;

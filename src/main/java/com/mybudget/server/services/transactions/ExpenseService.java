@@ -46,7 +46,7 @@ public class ExpenseService {
 
         expense.setUser(currentUser);
         expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
-        expense.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
+        expense.setPartnerId(projectService.partnerFor(expense.getProjectId(), expenseRequest.getPartnerId(), currentUser));
 
         expense.setImage(expenseRequest.getImage());
 

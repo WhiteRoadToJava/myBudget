@@ -38,11 +38,11 @@ public class ProjectService {
         User user = userUtils.getCurrentAuthenticatedUser();
         Map<String, Linked> linked = new HashMap<>();
         incomseRepository.findAllByUserAndProjectIdIsNotNull(user)
-                .forEach(i -> linked.computeIfAbsent(i.getProjectId(), k -> new Linked()).add(flowOf(i)));
+                .forEach(i -> linked.computeIfAbsent(i.getProjectId(), k -> new Linked()).add(i));
         expenseRepository.findAllByUserAndProjectIdIsNotNull(user)
-                .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(flowOf(e)));
+                .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(e));
         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
-                .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(flowsOf(t)));
+                .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
         return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
                 .toList();
@@ -190,6 +190,7 @@ public class ProjectService {
 
     // the rows linked to one project and their money
     private static final class Linked {
+        private final List<ProjectTotals.Flow> flows = new ArrayList<>();
         private final List<PartnerBalances.PartnerFlow> partnerFlows = new ArrayList<>();
         private final Set<String> partnerIds = new HashSet<>();
         private long rows;
