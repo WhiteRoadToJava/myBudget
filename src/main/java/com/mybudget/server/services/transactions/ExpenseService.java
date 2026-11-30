@@ -45,7 +45,7 @@ public class ExpenseService {
         expense.setDescription(expenseRequest.getDescription());
 
         expense.setUser(currentUser);
-        Expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
+        expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
 
         expense.setImage(expenseRequest.getImage());
 
@@ -116,8 +116,8 @@ public class ExpenseService {
         try {
             expense.setAccount(newAccount);
             expense.setAmount(newAmount);
-            expense.setCategory(expense.getCategory());
-            expense.setImage(expense.getImage());
+            expense.setCategory(request.getCategory());
+            expense.setImage(request.getImage());
             expense.setDescription(cleanDescription(request.getDescription()));
             if (request.getCreatedAt() != null) {
                 expense.setCreatedAt(request.getCreatedAt());
