@@ -9,6 +9,8 @@ import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.*;
 import com.mybudget.server.modules.enums.PartnerRole;
 import com.mybudget.server.modules.enums.ProjectStatus;
+import com.mybudget.server.modules.project.Project;
+import com.mybudget.server.modules.project.ProjectPartner;
 import com.mybudget.server.repositories.*;
 import com.mybudget.server.services.currency.CurrencyCatalog;
 import com.mybudget.server.services.transactions.TransferEffects;
@@ -31,6 +33,7 @@ public class ProjectService {
     private final CurrencyCatalog currencyCatalog;
     private final UserUtils userUtils;
     private final AccountRepository accountRepository;
+    private final ProjectSaleRepository saleRepository;
 
     // ---------- read ----------
 
@@ -44,7 +47,8 @@ public class ProjectService {
                 .forEach(e -> linked.computeIfAbsent(e.getProjectId(), k -> new Linked()).add(e));
         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
                 .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
-        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
+        saleRepository.findByUser(user)
+                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
                 .toList();
     }

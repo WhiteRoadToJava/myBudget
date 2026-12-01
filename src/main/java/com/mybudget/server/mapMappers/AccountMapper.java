@@ -153,6 +153,9 @@ public class AccountMapper {
         row.setNumber(incomse.getNumber());
         row.setProjectId(incomse.getProjectId());
         row.setPartnerId(incomse.getPartnerId());
+        row.setClientId(incomse.getClientId());
+        row.setSettledAmount(incomse.getSettledAmount());
+        row.setSettledCurrency(incomse.getSettledCurrency());
         return row;
     }
     public Transaction mapExpenseToTransaction(Expense expense) {
@@ -186,6 +189,7 @@ public class AccountMapper {
         row.setNumber(expense.getNumber());
         row.setProjectId(expense.getProjectId());
         row.setPartnerId(expense.getPartnerId());
+
         return row;
     }
 
@@ -250,6 +254,9 @@ public class AccountMapper {
                 null,
                 movement.getNumber(),
                 false,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null

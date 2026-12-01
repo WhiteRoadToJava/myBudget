@@ -1,7 +1,7 @@
 package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.PartnerRequest;
-import com.mybudget.server.modules.ProjectPartner;
+import com.mybudget.server.modules.project.ProjectPartner;
 
 import java.util.ArrayList;
 import java.util.HashSet;

@@ -1,4 +1,4 @@
-package com.mybudget.server.modules;
+package com.mybudget.server.modules.project;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;

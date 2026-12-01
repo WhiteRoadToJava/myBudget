@@ -36,11 +36,16 @@ public class Transaction {
     // the partner of the row and, for a transfer, CAPITAL or DISTRIBUTION
     private String partnerId;
     private String partnerRole;
+    // an income from a client of the project, and how much of his debt it settles
+    private String clientId;
+    private Double settledAmount;
+    private String settledCurrency;
 
 
     public Transaction(String id, double amount, String category, Account sourceAccount,
                        Account destinationAccount, String type, LocalDateTime createdAt,
                        String description, Map<String, String> image) {
-        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null, null, null);
+        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null, null, null, null
+        , null, null);
     }
 }

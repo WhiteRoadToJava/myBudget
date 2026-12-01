@@ -46,8 +46,13 @@ public class IncomeService {
         incomse.setDescription(cleanDescription(incomseRequest.getDescription()));
         incomse.setImage(incomseRequest.getImage());
         incomse.setUser(currentUser);
+        ProjectService.Settled settled = projectService.settledFor(incomse.getClientId(),
+                incomseRequest.getSettledAmount(), incomseRequest.getSettledCurrency(), incomseRequest.getAmount(), currency);
+        incomse.setSettledAmount(settled.amount());
+        incomse.setSettledCurrency(settled.currency());
         incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
         incomse.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
+        incomse.setClientId(projectService.clientFor(incomse.getProjectId(), incomseRequest.getClientId(), currentUser));
         String accountId = incomseRequest.getAccount().getId();
         Account account = accountRepository.findByIdAndUser(accountId, currentUser);
         if (account == null) {
@@ -117,6 +122,9 @@ public class IncomeService {
         String newCurrency = AccountBalances.resolve(newAccount, requset.getCurrency());
         String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);
         String partnerId = projectService.partnerFor(projectId, requset.getPartnerId(), currentUser);
+        String clientId = projectService.clientFor(projectId, requset.getClientId(), currentUser);
+        ProjectService.Settled settled = projectService.settledFor(clientId,
+                requset.getSettledAmount(), requset.getSettledCurrency(), newAmount, newCurrency);
         // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
@@ -135,6 +143,9 @@ public class IncomeService {
             incomse.setCurrency(newCurrency);
             incomse.setProjectId(projectId);
             incomse.setPartnerId(partnerId);
+            incomse.setClientId(clientId);
+            incomse.setSettledAmount(settled.amount());
+            incomse.setSettledCurrency(settled.currency());
             return mapToIncomseResponse(incomseRepository.save(incomse));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);
@@ -220,8 +231,6 @@ public class IncomeService {
     }
 
 
-
-
     public List<IncomseResponse> getAllIncomseByUser() {
         User user = userUtils.getCurrentAuthenticatedUser();
         List<Incomse> incomseResponses = incomseRepository.findAllByUser(user);
@@ -258,7 +267,11 @@ public class IncomeService {
                 incomse.getDescription(),
                 currencyOf(incomse),
                 incomse.getProjectId(),
-                incomse.getPartnerId()
+                incomse.getPartnerId(),
+                incomse.getClientId(),
+                incomse.getSettledAmount(),
+                incomse.getSettledCurrency()
+        );
         );
     }
 

@@ -1,6 +1,6 @@
 package com.mybudget.server.repositories;
 
-import com.mybudget.server.modules.Project;
+import com.mybudget.server.modules.project.Project;
 import com.mybudget.server.modules.User;
 import org.springframework.data.mongodb.repository.MongoRepository;
 

@@ -3,7 +3,7 @@ package com.mybudget.server.services.project;
 import com.mybudget.server.dto.project.PartnerAmount;
 import com.mybudget.server.dto.project.PartnerBalance;
 import com.mybudget.server.dto.project.ProjectTotal;
-import com.mybudget.server.modules.ProjectPartner;
+import com.mybudget.server.modules.project.ProjectPartner;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
