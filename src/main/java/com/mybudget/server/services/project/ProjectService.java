@@ -1,5 +1,7 @@
 package com.mybudget.server.services.project;
 
+import com.mybudget.server.dto.project.ClientRequest;
+import com.mybudget.server.dto.project.ItemRequest;
 import com.mybudget.server.dto.project.PartnerRequest;
 import com.mybudget.server.dto.project.ProjectRequest;
 import com.mybudget.server.dto.project.ProjectResponse;
@@ -7,10 +9,9 @@ import com.mybudget.server.dto.project.ProjectTotal;
 import com.mybudget.server.exeptions.ConflictException;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.*;
+import com.mybudget.server.modules.project.*;
 import com.mybudget.server.modules.enums.PartnerRole;
 import com.mybudget.server.modules.enums.ProjectStatus;
-import com.mybudget.server.modules.project.Project;
-import com.mybudget.server.modules.project.ProjectPartner;
 import com.mybudget.server.repositories.*;
 import com.mybudget.server.services.currency.CurrencyCatalog;
 import com.mybudget.server.services.transactions.TransferEffects;
@@ -48,7 +49,8 @@ public class ProjectService {
         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
                 .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
         saleRepository.findByUser(user)
-                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
+                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));
+        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
                 .toList();
     }
@@ -90,7 +92,8 @@ public class ProjectService {
     public void delete(String id) {
         User user = userUtils.getCurrentAuthenticatedUser();
         Project project = owned(id, user);
-        if (linkedTo(id, user).rows > 0) {
+        Linked linked = linkedTo(id, user);
+        if (linked.rows > 0 || !linked.sold.isEmpty()) {
             throw new ConflictException("The project has transactions: close it instead");
         }
         projectRepository.delete(project);
@@ -160,6 +163,73 @@ public class ProjectService {
         }
     }
 
+    // ---------- clients, items and payments ----------
+
+    // the whole clients list at once; a client with sales or payments cannot be removed
+    public ProjectResponse updateClients(String id, List<ClientRequest> requested) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        List<ProjectClient> clients = ProjectLists.clients(requested);
+        Linked linked = linkedTo(id, user);
+        Set<String> kept = clients.stream().map(ProjectClient::getId).collect(Collectors.toSet());
+        for (String used : linked.clientIds) {
+            if (!kept.contains(used)) {
+                throw new ConflictException("A client with sales or payments cannot be removed");
+            }
+        }
+        project.setClients(clients);
+        return toResponse(projectRepository.save(project), linked);
+    }
+
+    // the whole items list at once; an item used by a sale line cannot be removed
+    public ProjectResponse updateItems(String id, List<ItemRequest> requested) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        List<ProjectItem> items = ProjectLists.items(requested);
+        items.forEach(i -> i.setCurrency(currencyCatalog.requireEnabled(i.getCurrency())));
+        Linked linked = linkedTo(id, user);
+        Set<String> kept = items.stream().map(ProjectItem::getId).collect(Collectors.toSet());
+        for (String used : linked.itemIds) {
+            if (!kept.contains(used)) {
+                throw new ConflictException("An item with sales cannot be removed");
+            }
+        }
+        project.setItems(items);
+        return toResponse(projectRepository.save(project), linked);
+    }
+
+    // The client id to store on an income: one of the project's clients, or null.
+    public String clientFor(String projectId, String requested, User user) {
+        if (requested == null || requested.isBlank()) return null;
+        if (projectId == null) throw new IllegalArgumentException("A client needs a project");
+        String id = requested.trim();
+        Project project = owned(projectId, user);
+        boolean known = project.getClients() != null
+                && project.getClients().stream().anyMatch(c -> id.equals(c.getId()));
+        if (!known) throw new IllegalArgumentException("Unknown client");
+        return id;
+    }
+
+    // how much of the client's debt a payment settles; no client = nothing
+    public record Settled(Double amount, String currency) {
+    }
+
+    // empty = the payment's own amount and currency (the usual case)
+    public Settled settledFor(String clientId, Double requestedAmount, String requestedCurrency,
+                              double amount, String currency) {
+        if (clientId == null) return new Settled(null, null);
+        boolean sameCurrency = requestedCurrency == null || requestedCurrency.isBlank()
+                || requestedCurrency.trim().equalsIgnoreCase(currency);
+        if (sameCurrency) {
+            // in the same currency the payment settles exactly its amount
+            return new Settled(amount, currency);
+        }
+        if (requestedAmount == null || requestedAmount.isNaN() || requestedAmount.isInfinite() || requestedAmount <= 0) {
+            throw new IllegalArgumentException("How much of the debt does this payment settle?");
+        }
+        return new Settled(Math.round(requestedAmount * 100.0) / 100.0, currencyCatalog.requireEnabled(requestedCurrency));
+    }
+
     // ---------- helpers ----------
 
     private boolean ownsAccount(String accountId, User user) {
@@ -198,6 +268,10 @@ public class ProjectService {
         private final List<ProjectTotals.Flow> flows = new ArrayList<>();
         private final List<PartnerBalances.PartnerFlow> partnerFlows = new ArrayList<>();
         private final Set<String> partnerIds = new HashSet<>();
+        private final List<ClientBalances.Sold> sold = new ArrayList<>();
+        private final List<ClientBalances.Paid> paid = new ArrayList<>();
+        private final Set<String> clientIds = new HashSet<>();
+        private final Set<String> itemIds = new HashSet<>();
         private long rows;
 
 
@@ -223,6 +297,21 @@ public class ProjectService {
             add(flowOf(income));
             // income the partner took himself: received by him
             partner(income.getPartnerId(), income.getCurrency(), income.getAmount(), false, income.getCancelled());
+            // a payment from a client: it settles part of his debt
+            if (income.getClientId() != null) {
+                clientIds.add(income.getClientId());
+                double settled = income.getSettledAmount() == null ? income.getAmount() : income.getSettledAmount();
+                String currency = income.getSettledCurrency() == null ? income.getCurrency() : income.getSettledCurrency();
+                paid.add(new ClientBalances.Paid(income.getClientId(), currency, settled,
+                        Boolean.TRUE.equals(income.getCancelled())));
+            }
+        }
+
+        // a sale line: no money moves, the client owes it
+        void add(ProjectSale sale) {
+            sold.add(new ClientBalances.Sold(sale.getClientId(), sale.getCurrency(), sale.getAmount()));
+            if (sale.getClientId() != null) clientIds.add(sale.getClientId());
+            if (sale.getItemId() != null) itemIds.add(sale.getItemId());
         }
 
         void add(Expense expense) {
@@ -250,6 +339,7 @@ public class ProjectService {
         incomseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         transferRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
+        saleRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
         return linked;
     }
 
@@ -278,6 +368,10 @@ public class ProjectService {
                 p.getStatus() == null ? ProjectStatus.ACTIVE.name() : p.getStatus().name(),
                 p.getStartDate(), p.getEndDate(), p.getNotes(), p.getBudget(), p.getBudgetCurrency(),
                 p.getCreatedAt(), p.getClosedAt(), totals, linked.rows,
-                PartnerBalances.of(p.getPartners(), totals, linked.partnerFlows));
+                PartnerBalances.of(p.getPartners(), totals, linked.partnerFlows),
+                ClientBalances.of(p.getClients(), linked.sold, linked.paid),
+                p.getItems() == null ? List.of() : p.getItems(),
+                SalesTotals.of(linked.sold, linked.paid, totals),
+                linked.sold.size());
     }
 }

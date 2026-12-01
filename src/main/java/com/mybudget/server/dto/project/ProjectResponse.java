@@ -23,7 +23,7 @@ public record ProjectResponse(
         // rows linked to the project, cancelled ones included
         long transactions,
         // each partner: share, capital, part of the profit, received, due (per currency)
-        List<PartnerBalance> partners
+        List<PartnerBalance> partners,
         // the project's clients: what each bought, paid and still owes (per currency)
         List<ClientBalance> clients,
         // what the project sells

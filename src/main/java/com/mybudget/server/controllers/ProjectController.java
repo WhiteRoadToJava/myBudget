@@ -1,9 +1,14 @@
 package com.mybudget.server.controllers;
 
+import com.mybudget.server.dto.project.ClientRequest;
+import com.mybudget.server.dto.project.ItemRequest;
 import com.mybudget.server.dto.project.PartnerRequest;
 import com.mybudget.server.dto.project.ProjectRequest;
 import com.mybudget.server.dto.project.ProjectResponse;
+import com.mybudget.server.dto.project.SaleRequest;
+import com.mybudget.server.dto.project.SaleResponse;
 import com.mybudget.server.services.project.PartnerStatementService;
+import com.mybudget.server.services.project.ProjectSaleService;
 import com.mybudget.server.services.project.ProjectService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
@@ -17,6 +22,7 @@ import java.util.List;
 public class ProjectController {
     private final ProjectService projectService;
     private final PartnerStatementService partnerStatementService;
+    private final ProjectSaleService projectSaleService;
 
     @GetMapping
     public ResponseEntity<List<ProjectResponse>> list() {
@@ -53,6 +59,42 @@ public class ProjectController {
     public ResponseEntity<ProjectResponse> updatePartners(@PathVariable String id,
                                                           @RequestBody List<PartnerRequest> partners) {
         return ResponseEntity.ok(projectService.updatePartners(id, partners));
+    }
+
+    // the whole clients list; a client with sales or payments cannot be removed (409)
+    @PutMapping("/{id}/clients")
+    public ResponseEntity<ProjectResponse> updateClients(@PathVariable String id,
+                                                         @RequestBody List<ClientRequest> clients) {
+        return ResponseEntity.ok(projectService.updateClients(id, clients));
+    }
+
+    // the whole items list; an item with sales cannot be removed (409)
+    @PutMapping("/{id}/items")
+    public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,
+                                                       @RequestBody List<ItemRequest> items) {
+        return ResponseEntity.ok(projectService.updateItems(id, items));
+    }
+
+    @GetMapping("/{id}/sales")
+    public ResponseEntity<List<SaleResponse>> sales(@PathVariable String id) {
+        return ResponseEntity.ok(projectSaleService.list(id));
+    }
+
+    @PostMapping("/{id}/sales")
+    public ResponseEntity<SaleResponse> createSale(@PathVariable String id, @RequestBody SaleRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(projectSaleService.create(id, request));
+    }
+
+    @PutMapping("/{id}/sales/{saleId}")
+    public ResponseEntity<SaleResponse> updateSale(@PathVariable String id, @PathVariable String saleId,
+                                                   @RequestBody SaleRequest request) {
+        return ResponseEntity.ok(projectSaleService.update(id, saleId, request));
+    }
+
+    @DeleteMapping("/{id}/sales/{saleId}")
+    public ResponseEntity<Void> deleteSale(@PathVariable String id, @PathVariable String saleId) {
+        projectSaleService.delete(id, saleId);
+        return ResponseEntity.noContent().build();
     }
 
     // only a project without transactions; otherwise 409 and the page offers to close it

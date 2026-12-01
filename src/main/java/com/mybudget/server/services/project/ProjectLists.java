@@ -2,8 +2,8 @@ package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.ClientRequest;
 import com.mybudget.server.dto.project.ItemRequest;
-import com.mybudget.server.modules.ProjectClient;
-import com.mybudget.server.modules.ProjectItem;
+import com.mybudget.server.modules.project.ProjectClient;
+import com.mybudget.server.modules.project.ProjectItem;
 
 import java.util.ArrayList;
 import java.util.HashSet;

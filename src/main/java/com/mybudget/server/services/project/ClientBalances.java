@@ -2,7 +2,7 @@ package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.ClientAmount;
 import com.mybudget.server.dto.project.ClientBalance;
-import com.mybudget.server.modules.ProjectClient;
+import com.mybudget.server.modules.project.ProjectClient;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

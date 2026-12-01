@@ -1,8 +1,8 @@
 package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.SaleRequest;
-import com.mybudget.server.modules.ProjectItem;
-import com.mybudget.server.modules.ProjectSale;
+import com.mybudget.server.modules.project.ProjectItem;
+import com.mybudget.server.modules.project.ProjectSale;
 
 import java.time.LocalDate;
 

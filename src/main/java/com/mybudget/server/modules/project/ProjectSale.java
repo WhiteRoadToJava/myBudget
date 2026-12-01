@@ -1,5 +1,6 @@
 package com.mybudget.server.modules.project;
 
+import com.mybudget.server.modules.User;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;

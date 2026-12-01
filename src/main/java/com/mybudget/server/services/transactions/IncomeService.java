@@ -46,10 +46,6 @@ public class IncomeService {
         incomse.setDescription(cleanDescription(incomseRequest.getDescription()));
         incomse.setImage(incomseRequest.getImage());
         incomse.setUser(currentUser);
-        ProjectService.Settled settled = projectService.settledFor(incomse.getClientId(),
-                incomseRequest.getSettledAmount(), incomseRequest.getSettledCurrency(), incomseRequest.getAmount(), currency);
-        incomse.setSettledAmount(settled.amount());
-        incomse.setSettledCurrency(settled.currency());
         incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
         incomse.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
         incomse.setClientId(projectService.clientFor(incomse.getProjectId(), incomseRequest.getClientId(), currentUser));
@@ -61,6 +57,10 @@ public class IncomeService {
         incomse.setAccount(account);
         String currency = AccountBalances.resolve(account, incomseRequest.getCurrency());
         incomse.setCurrency(currency);
+        ProjectService.Settled settled = projectService.settledFor(incomse.getClientId(),
+                incomseRequest.getSettledAmount(), incomseRequest.getSettledCurrency(), incomseRequest.getAmount(), currency);
+        incomse.setSettledAmount(settled.amount());
+        incomse.setSettledCurrency(settled.currency());
         accountService.applyCashFlow(account, currency, CashFlow.IN, incomseRequest.getAmount());
         incomse.setNumber(referenceNumbers.next(incomse.getUser()));
         Incomse saved = incomseRepository.save(incomse);
@@ -231,6 +231,8 @@ public class IncomeService {
     }
 
 
+
+
     public List<IncomseResponse> getAllIncomseByUser() {
         User user = userUtils.getCurrentAuthenticatedUser();
         List<Incomse> incomseResponses = incomseRepository.findAllByUser(user);
@@ -271,7 +273,6 @@ public class IncomeService {
                 incomse.getClientId(),
                 incomse.getSettledAmount(),
                 incomse.getSettledCurrency()
-        );
         );
     }
 
