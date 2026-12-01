@@ -9,6 +9,7 @@ import com.mybudget.server.dto.project.SaleRequest;
 import com.mybudget.server.dto.project.SaleResponse;
 import com.mybudget.server.services.project.PartnerStatementService;
 import com.mybudget.server.services.project.ProjectSaleService;
+import com.mybudget.server.services.project.ProjectReportService;
 import com.mybudget.server.services.project.ProjectService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
@@ -23,6 +24,7 @@ public class ProjectController {
     private final ProjectService projectService;
     private final PartnerStatementService partnerStatementService;
     private final ProjectSaleService projectSaleService;
+    private final ProjectReportService projectReportService;
 
     @GetMapping
     public ResponseEntity<List<ProjectResponse>> list() {
@@ -114,5 +116,25 @@ public class ProjectController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(PartnerStatementService.fileName(partnerId)).build().toString())
                 .body(pdf);
+    }
+
+    // one client's statement in this project as a PDF, in the user's language
+    @GetMapping("/{id}/clients/{clientId}/statement.pdf")
+    public ResponseEntity<byte[]> clientStatement(@PathVariable String id, @PathVariable String clientId,
+                                                  @RequestParam(defaultValue = "ar") String lang) {
+        return pdf(projectReportService.clientPdf(id, clientId, lang), ProjectReportService.fileName(clientId, "client"));
+    }
+
+    // the project report: money, sales, stock, clients and partners
+    @GetMapping("/{id}/report.pdf")
+    public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang) {
+        return pdf(projectReportService.reportPdf(id, lang), ProjectReportService.fileName(id, "project"));
+    }
+
+    private static ResponseEntity<byte[]> pdf(byte[] body, String fileName) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(fileName).build().toString())
+                .body(body);
     }
 }
