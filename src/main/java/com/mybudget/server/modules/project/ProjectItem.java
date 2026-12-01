@@ -19,4 +19,6 @@ public class ProjectItem {
     private String unitLabel;
     private String currency;
     private Double price;
+    // goods with a stock (cans, a car); off for work by the hour or the trip
+    private boolean trackStock;
 }

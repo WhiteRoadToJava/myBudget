@@ -41,4 +41,20 @@ class SalesTotalsTest {
         assertEquals("USD", result.get(1).currency());
         assertEquals(-30, result.get(1).salesProfit());
     }
+
+    // the oil: 50 cans bought for 5,500, 30 sold (cost 3,300) for 4,500, and 200 of running costs
+    @Test
+    void stockOnHandIsNoLoss() {
+        var stock = List.of(new com.mybudget.server.dto.project.ItemStock("oil", "Oil", "SEK", true,
+                50, 30, 20, 110, 3300, 4500, 1200, 2200));
+        List<SalesTotal> result = SalesTotals.of(
+                List.of(new ClientBalances.Sold("c1", "SEK", 4500)), List.of(),
+                List.of(new ProjectTotal("SEK", 0, 5700, -5700)), stock,
+                List.of(new ItemStocks.Bought("oil", 50, 5500, "SEK", 5500, false)));
+        SalesTotal sek = result.get(0);
+        assertEquals(-1200, sek.salesProfit());
+        assertEquals(3300, sek.costOfSold());
+        assertEquals(200, sek.runningCosts());
+        assertEquals(1000, sek.profit());
+    }
 }

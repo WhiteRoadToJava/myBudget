@@ -16,4 +16,5 @@ public class ItemRequest {
     private String unitLabel;
     private String currency;
     private Double price;
+    private Boolean trackStock;
 }

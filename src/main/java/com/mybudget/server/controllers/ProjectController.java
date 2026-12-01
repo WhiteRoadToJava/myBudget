@@ -68,7 +68,7 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.updateClients(id, clients));
     }
 
-    // the whole items list; an item with sales cannot be removed (409)
+    // the whole items list; an item with sales or purchases cannot be removed (409)
     @PutMapping("/{id}/items")
     public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,
                                                        @RequestBody List<ItemRequest> items) {

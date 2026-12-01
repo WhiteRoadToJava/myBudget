@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class SaleRulesTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
-    private final ProjectItem hour = new ProjectItem("i1", "Digging", "HOUR", null, "SEK", 450.0);
+    private final ProjectItem hour = new ProjectItem("i1", "Digging", "HOUR", null, "SEK", 450.0, false);
 
     private SaleRequest request() {
         SaleRequest r = new SaleRequest();

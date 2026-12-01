@@ -30,6 +30,8 @@ public record ProjectResponse(
         List<ProjectItem> items,
         // sales, paid, owed and the profit counting what is owed (per currency); empty = no sales
         List<SalesTotal> sales,
-        long saleLines
+        long saleLines,
+        // each item: bought, sold, left, average cost, profit, value of the stock left
+        List<ItemStock> stock
 ) {
 }

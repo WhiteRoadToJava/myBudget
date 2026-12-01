@@ -58,6 +58,11 @@ public class ExpenseService {
         expense.setAccount(account);
         String currency = AccountBalances.resolve(account, expenseRequest.getCurrency());
         expense.setCurrency(currency);
+        ProjectService.Purchase purchase = projectService.purchaseFor(expense.getProjectId(), expenseRequest.getItemId(),
+                expenseRequest.getQuantity(), expenseRequest.getCostAmount(), expenseRequest.getAmount(), currency, currentUser);
+        expense.setItemId(purchase.itemId());
+        expense.setQuantity(purchase.quantity());
+        expense.setCostAmount(purchase.costAmount());
         accountService.applyCashFlow(account, currency, CashFlow.OUT, expenseRequest.getAmount());
         expense.setNumber(referenceNumbers.next(expense.getUser()));
         Expense saved = expenseRepository.save(expense);
@@ -108,6 +113,8 @@ public class ExpenseService {
         String newCurrency = AccountBalances.resolve(newAccount, request.getCurrency());
         String projectId = projectService.linkFor(request.getProjectId(), expense.getProjectId(), currentUser);
         String partnerId = projectService.partnerFor(projectId, request.getPartnerId(), currentUser);
+        ProjectService.Purchase purchase = projectService.purchaseFor(projectId, request.getItemId(),
+                request.getQuantity(), request.getCostAmount(), newAmount, newCurrency, currentUser);
 
         // undo the old record, then apply the new one (same account: both on the same object)
         // undo the old record, then apply the new one (same account: both on the same object)
@@ -128,6 +135,9 @@ public class ExpenseService {
             expense.setCurrency(newCurrency);
             expense.setProjectId(projectId);
             expense.setPartnerId(partnerId);
+            expense.setItemId(purchase.itemId());
+            expense.setQuantity(purchase.quantity());
+            expense.setCostAmount(purchase.costAmount());
             return mapToExpenseResponse(expenseRepository.save(expense));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
@@ -258,7 +268,10 @@ public class ExpenseService {
                 expense.getDescription(),
                 currencyOf(expense),
                 expense.getProjectId(),
-                expense.getPartnerId()
+                expense.getPartnerId(),
+                expense.getItemId(),
+                expense.getQuantity(),
+                expense.getCostAmount()
         );
     }
 

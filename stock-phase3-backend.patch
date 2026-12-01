@@ -1,0 +1,1338 @@
+From 6e444dd5f50a8b50f60f5943bc2c0a874c48497f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 20:36:36 +0100
+Subject: [PATCH] Projects phase 3: stock bought by expenses, average cost,
+ profit on units sold
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01F6EUHqLJL9TcLvJGNbChFS
+---
+ sales-phase2-fix.patch                        | 671 ------------------
+ .../server/controllers/ProjectController.java |   2 +-
+ .../com/mybudget/server/dto/Transaction.java  |   7 +-
+ .../server/dto/expense/ExpenseRequest.java    |   5 +
+ .../server/dto/expense/ExpenseResponse.java   |   3 +
+ .../server/dto/project/ItemRequest.java       |   1 +
+ .../server/dto/project/ItemStock.java         |   9 +
+ .../server/dto/project/ProjectResponse.java   |   4 +-
+ .../server/dto/project/SalesTotal.java        |  10 +-
+ .../server/mapMappers/AccountMapper.java      |  34 +-
+ .../server/mapMappers/CancellationRows.java   |   3 +
+ .../com/mybudget/server/modules/Expense.java  |   5 +
+ .../server/modules/project/ProjectItem.java   |   2 +
+ .../server/services/project/ItemStocks.java   |  54 ++
+ .../server/services/project/ProjectLists.java |   2 +-
+ .../services/project/ProjectService.java      |  55 +-
+ .../server/services/project/SalesTotals.java  |  47 +-
+ .../services/transactions/ExpenseService.java |  15 +-
+ .../services/project/ItemStocksTest.java      |  41 ++
+ .../services/project/SaleRulesTest.java       |   2 +-
+ .../services/project/SalesTotalsTest.java     |  16 +
+ 21 files changed, 266 insertions(+), 722 deletions(-)
+ delete mode 100644 sales-phase2-fix.patch
+ create mode 100644 src/main/java/com/mybudget/server/dto/project/ItemStock.java
+ create mode 100644 src/main/java/com/mybudget/server/services/project/ItemStocks.java
+ create mode 100644 src/test/java/com/mybudget/server/services/project/ItemStocksTest.java
+
+diff --git a/sales-phase2-fix.patch b/sales-phase2-fix.patch
+deleted file mode 100644
+index e7b8efa..0000000
+--- a/sales-phase2-fix.patch
++++ /dev/null
+@@ -1,671 +0,0 @@
+-From 37bc73909744de5e000b9e597cf644bcc7d9f145 Mon Sep 17 00:00:00 2001
+-From: Claude <noreply@anthropic.com>
+-Date: Tue, 1 Dec 2026 20:08:59 +0100
+-Subject: [PATCH] Complete projects phase 2: clients, items, sales endpoints
+- and client payments
+-
+-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+-Claude-Session: https://claude.ai/code/session_01F6EUHqLJL9TcLvJGNbChFS
+----
+- .../server/controllers/ProjectController.java |  42 +++++++
+- .../server/dto/project/ProjectResponse.java   |   2 +-
+- .../server/modules/project/ProjectSale.java   |   1 +
+- .../repositories/ProjectSaleRepository.java   |   2 +-
+- .../services/project/ClientBalances.java      |   2 +-
+- .../server/services/project/ProjectLists.java |   4 +-
+- .../services/project/ProjectSaleService.java  |   6 +-
+- .../services/project/ProjectService.java      | 104 +++++++++++++++++-
+- .../server/services/project/SaleRules.java    |   4 +-
+- .../services/transactions/IncomeService.java  |  11 +-
+- .../admin/UserDeletionServiceTest.java        |   2 +-
+- .../services/project/ClientBalancesTest.java  |  51 +++++++++
+- .../services/project/ProjectListsTest.java    |  61 ++++++++++
+- .../services/project/SaleRulesTest.java       |  64 +++++++++++
+- .../services/project/SalesTotalsTest.java     |  44 ++++++++
+- 15 files changed, 379 insertions(+), 21 deletions(-)
+- create mode 100644 src/test/java/com/mybudget/server/services/project/ClientBalancesTest.java
+- create mode 100644 src/test/java/com/mybudget/server/services/project/ProjectListsTest.java
+- create mode 100644 src/test/java/com/mybudget/server/services/project/SaleRulesTest.java
+- create mode 100644 src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java
+-
+-diff --git a/src/main/java/com/mybudget/server/controllers/ProjectController.java b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+-index 57b5763..cb70e98 100644
+---- a/src/main/java/com/mybudget/server/controllers/ProjectController.java
+-+++ b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+-@@ -1,9 +1,14 @@
+- package com.mybudget.server.controllers;
+- 
+-+import com.mybudget.server.dto.project.ClientRequest;
+-+import com.mybudget.server.dto.project.ItemRequest;
+- import com.mybudget.server.dto.project.PartnerRequest;
+- import com.mybudget.server.dto.project.ProjectRequest;
+- import com.mybudget.server.dto.project.ProjectResponse;
+-+import com.mybudget.server.dto.project.SaleRequest;
+-+import com.mybudget.server.dto.project.SaleResponse;
+- import com.mybudget.server.services.project.PartnerStatementService;
+-+import com.mybudget.server.services.project.ProjectSaleService;
+- import com.mybudget.server.services.project.ProjectService;
+- import lombok.RequiredArgsConstructor;
+- import org.springframework.http.*;
+-@@ -17,6 +22,7 @@ import java.util.List;
+- public class ProjectController {
+-     private final ProjectService projectService;
+-     private final PartnerStatementService partnerStatementService;
+-+    private final ProjectSaleService projectSaleService;
+- 
+-     @GetMapping
+-     public ResponseEntity<List<ProjectResponse>> list() {
+-@@ -55,6 +61,42 @@ public class ProjectController {
+-         return ResponseEntity.ok(projectService.updatePartners(id, partners));
+-     }
+- 
+-+    // the whole clients list; a client with sales or payments cannot be removed (409)
+-+    @PutMapping("/{id}/clients")
+-+    public ResponseEntity<ProjectResponse> updateClients(@PathVariable String id,
+-+                                                         @RequestBody List<ClientRequest> clients) {
+-+        return ResponseEntity.ok(projectService.updateClients(id, clients));
+-+    }
+-+
+-+    // the whole items list; an item with sales cannot be removed (409)
+-+    @PutMapping("/{id}/items")
+-+    public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,
+-+                                                       @RequestBody List<ItemRequest> items) {
+-+        return ResponseEntity.ok(projectService.updateItems(id, items));
+-+    }
+-+
+-+    @GetMapping("/{id}/sales")
+-+    public ResponseEntity<List<SaleResponse>> sales(@PathVariable String id) {
+-+        return ResponseEntity.ok(projectSaleService.list(id));
+-+    }
+-+
+-+    @PostMapping("/{id}/sales")
+-+    public ResponseEntity<SaleResponse> createSale(@PathVariable String id, @RequestBody SaleRequest request) {
+-+        return ResponseEntity.status(HttpStatus.CREATED).body(projectSaleService.create(id, request));
+-+    }
+-+
+-+    @PutMapping("/{id}/sales/{saleId}")
+-+    public ResponseEntity<SaleResponse> updateSale(@PathVariable String id, @PathVariable String saleId,
+-+                                                   @RequestBody SaleRequest request) {
+-+        return ResponseEntity.ok(projectSaleService.update(id, saleId, request));
+-+    }
+-+
+-+    @DeleteMapping("/{id}/sales/{saleId}")
+-+    public ResponseEntity<Void> deleteSale(@PathVariable String id, @PathVariable String saleId) {
+-+        projectSaleService.delete(id, saleId);
+-+        return ResponseEntity.noContent().build();
+-+    }
+-+
+-     // only a project without transactions; otherwise 409 and the page offers to close it
+-     @DeleteMapping("/{id}")
+-     public ResponseEntity<Void> delete(@PathVariable String id) {
+-diff --git a/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java b/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+-index 56d9790..7cf3ecc 100644
+---- a/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+-+++ b/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+-@@ -23,7 +23,7 @@ public record ProjectResponse(
+-         // rows linked to the project, cancelled ones included
+-         long transactions,
+-         // each partner: share, capital, part of the profit, received, due (per currency)
+--        List<PartnerBalance> partners
+-+        List<PartnerBalance> partners,
+-         // the project's clients: what each bought, paid and still owes (per currency)
+-         List<ClientBalance> clients,
+-         // what the project sells
+-diff --git a/src/main/java/com/mybudget/server/modules/project/ProjectSale.java b/src/main/java/com/mybudget/server/modules/project/ProjectSale.java
+-index b67d2c3..7d95f05 100644
+---- a/src/main/java/com/mybudget/server/modules/project/ProjectSale.java
+-+++ b/src/main/java/com/mybudget/server/modules/project/ProjectSale.java
+-@@ -1,5 +1,6 @@
+- package com.mybudget.server.modules.project;
+- 
+-+import com.mybudget.server.modules.User;
+- import lombok.Getter;
+- import lombok.NoArgsConstructor;
+- import lombok.Setter;
+-diff --git a/src/main/java/com/mybudget/server/repositories/ProjectSaleRepository.java b/src/main/java/com/mybudget/server/repositories/ProjectSaleRepository.java
+-index 67b7ec8..dd4a3ef 100644
+---- a/src/main/java/com/mybudget/server/repositories/ProjectSaleRepository.java
+-+++ b/src/main/java/com/mybudget/server/repositories/ProjectSaleRepository.java
+-@@ -1,6 +1,6 @@
+- package com.mybudget.server.repositories;
+- 
+--import com.mybudget.server.modules.ProjectSale;
+-+import com.mybudget.server.modules.project.ProjectSale;
+- import com.mybudget.server.modules.User;
+- import org.springframework.data.mongodb.repository.MongoRepository;
+- 
+-diff --git a/src/main/java/com/mybudget/server/services/project/ClientBalances.java b/src/main/java/com/mybudget/server/services/project/ClientBalances.java
+-index 2df5c19..fd2886c 100644
+---- a/src/main/java/com/mybudget/server/services/project/ClientBalances.java
+-+++ b/src/main/java/com/mybudget/server/services/project/ClientBalances.java
+-@@ -2,7 +2,7 @@ package com.mybudget.server.services.project;
+- 
+- import com.mybudget.server.dto.project.ClientAmount;
+- import com.mybudget.server.dto.project.ClientBalance;
+--import com.mybudget.server.modules.ProjectClient;
+-+import com.mybudget.server.modules.project.ProjectClient;
+- 
+- import java.util.ArrayList;
+- import java.util.LinkedHashMap;
+-diff --git a/src/main/java/com/mybudget/server/services/project/ProjectLists.java b/src/main/java/com/mybudget/server/services/project/ProjectLists.java
+-index 4c43149..55c146d 100644
+---- a/src/main/java/com/mybudget/server/services/project/ProjectLists.java
+-+++ b/src/main/java/com/mybudget/server/services/project/ProjectLists.java
+-@@ -2,8 +2,8 @@ package com.mybudget.server.services.project;
+- 
+- import com.mybudget.server.dto.project.ClientRequest;
+- import com.mybudget.server.dto.project.ItemRequest;
+--import com.mybudget.server.modules.ProjectClient;
+--import com.mybudget.server.modules.ProjectItem;
+-+import com.mybudget.server.modules.project.ProjectClient;
+-+import com.mybudget.server.modules.project.ProjectItem;
+- 
+- import java.util.ArrayList;
+- import java.util.HashSet;
+-diff --git a/src/main/java/com/mybudget/server/services/project/ProjectSaleService.java b/src/main/java/com/mybudget/server/services/project/ProjectSaleService.java
+-index 5b121e3..7de1a0d 100644
+---- a/src/main/java/com/mybudget/server/services/project/ProjectSaleService.java
+-+++ b/src/main/java/com/mybudget/server/services/project/ProjectSaleService.java
+-@@ -3,9 +3,9 @@ package com.mybudget.server.services.project;
+- import com.mybudget.server.dto.project.SaleRequest;
+- import com.mybudget.server.dto.project.SaleResponse;
+- import com.mybudget.server.exeptions.ResourceNotFoundException;
+--import com.mybudget.server.modules.Project;
+--import com.mybudget.server.modules.ProjectItem;
+--import com.mybudget.server.modules.ProjectSale;
+-+import com.mybudget.server.modules.project.Project;
+-+import com.mybudget.server.modules.project.ProjectItem;
+-+import com.mybudget.server.modules.project.ProjectSale;
+- import com.mybudget.server.modules.User;
+- import com.mybudget.server.modules.enums.ProjectStatus;
+- import com.mybudget.server.repositories.ProjectRepository;
+-diff --git a/src/main/java/com/mybudget/server/services/project/ProjectService.java b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+-index c80c861..80bb4bd 100644
+---- a/src/main/java/com/mybudget/server/services/project/ProjectService.java
+-+++ b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+-@@ -1,5 +1,7 @@
+- package com.mybudget.server.services.project;
+- 
+-+import com.mybudget.server.dto.project.ClientRequest;
+-+import com.mybudget.server.dto.project.ItemRequest;
+- import com.mybudget.server.dto.project.PartnerRequest;
+- import com.mybudget.server.dto.project.ProjectRequest;
+- import com.mybudget.server.dto.project.ProjectResponse;
+-@@ -7,10 +9,9 @@ import com.mybudget.server.dto.project.ProjectTotal;
+- import com.mybudget.server.exeptions.ConflictException;
+- import com.mybudget.server.exeptions.ResourceNotFoundException;
+- import com.mybudget.server.modules.*;
+-+import com.mybudget.server.modules.project.*;
+- import com.mybudget.server.modules.enums.PartnerRole;
+- import com.mybudget.server.modules.enums.ProjectStatus;
+--import com.mybudget.server.modules.project.Project;
+--import com.mybudget.server.modules.project.ProjectPartner;
+- import com.mybudget.server.repositories.*;
+- import com.mybudget.server.services.currency.CurrencyCatalog;
+- import com.mybudget.server.services.transactions.TransferEffects;
+-@@ -48,7 +49,8 @@ public class ProjectService {
+-         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
+-                 .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
+-         saleRepository.findByUser(user)
+--                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
+-+                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));
+-+        return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
+-                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
+-                 .toList();
+-     }
+-@@ -90,7 +92,8 @@ public class ProjectService {
+-     public void delete(String id) {
+-         User user = userUtils.getCurrentAuthenticatedUser();
+-         Project project = owned(id, user);
+--        if (linkedTo(id, user).rows > 0) {
+-+        Linked linked = linkedTo(id, user);
+-+        if (linked.rows > 0 || !linked.sold.isEmpty()) {
+-             throw new ConflictException("The project has transactions: close it instead");
+-         }
+-         projectRepository.delete(project);
+-@@ -160,6 +163,73 @@ public class ProjectService {
+-         }
+-     }
+- 
+-+    // ---------- clients, items and payments ----------
+-+
+-+    // the whole clients list at once; a client with sales or payments cannot be removed
+-+    public ProjectResponse updateClients(String id, List<ClientRequest> requested) {
+-+        User user = userUtils.getCurrentAuthenticatedUser();
+-+        Project project = owned(id, user);
+-+        List<ProjectClient> clients = ProjectLists.clients(requested);
+-+        Linked linked = linkedTo(id, user);
+-+        Set<String> kept = clients.stream().map(ProjectClient::getId).collect(Collectors.toSet());
+-+        for (String used : linked.clientIds) {
+-+            if (!kept.contains(used)) {
+-+                throw new ConflictException("A client with sales or payments cannot be removed");
+-+            }
+-+        }
+-+        project.setClients(clients);
+-+        return toResponse(projectRepository.save(project), linked);
+-+    }
+-+
+-+    // the whole items list at once; an item used by a sale line cannot be removed
+-+    public ProjectResponse updateItems(String id, List<ItemRequest> requested) {
+-+        User user = userUtils.getCurrentAuthenticatedUser();
+-+        Project project = owned(id, user);
+-+        List<ProjectItem> items = ProjectLists.items(requested);
+-+        items.forEach(i -> i.setCurrency(currencyCatalog.requireEnabled(i.getCurrency())));
+-+        Linked linked = linkedTo(id, user);
+-+        Set<String> kept = items.stream().map(ProjectItem::getId).collect(Collectors.toSet());
+-+        for (String used : linked.itemIds) {
+-+            if (!kept.contains(used)) {
+-+                throw new ConflictException("An item with sales cannot be removed");
+-+            }
+-+        }
+-+        project.setItems(items);
+-+        return toResponse(projectRepository.save(project), linked);
+-+    }
+-+
+-+    // The client id to store on an income: one of the project's clients, or null.
+-+    public String clientFor(String projectId, String requested, User user) {
+-+        if (requested == null || requested.isBlank()) return null;
+-+        if (projectId == null) throw new IllegalArgumentException("A client needs a project");
+-+        String id = requested.trim();
+-+        Project project = owned(projectId, user);
+-+        boolean known = project.getClients() != null
+-+                && project.getClients().stream().anyMatch(c -> id.equals(c.getId()));
+-+        if (!known) throw new IllegalArgumentException("Unknown client");
+-+        return id;
+-+    }
+-+
+-+    // how much of the client's debt a payment settles; no client = nothing
+-+    public record Settled(Double amount, String currency) {
+-+    }
+-+
+-+    // empty = the payment's own amount and currency (the usual case)
+-+    public Settled settledFor(String clientId, Double requestedAmount, String requestedCurrency,
+-+                              double amount, String currency) {
+-+        if (clientId == null) return new Settled(null, null);
+-+        boolean sameCurrency = requestedCurrency == null || requestedCurrency.isBlank()
+-+                || requestedCurrency.trim().equalsIgnoreCase(currency);
+-+        if (sameCurrency) {
+-+            // in the same currency the payment settles exactly its amount
+-+            return new Settled(amount, currency);
+-+        }
+-+        if (requestedAmount == null || requestedAmount.isNaN() || requestedAmount.isInfinite() || requestedAmount <= 0) {
+-+            throw new IllegalArgumentException("How much of the debt does this payment settle?");
+-+        }
+-+        return new Settled(Math.round(requestedAmount * 100.0) / 100.0, currencyCatalog.requireEnabled(requestedCurrency));
+-+    }
+-+
+-     // ---------- helpers ----------
+- 
+-     private boolean ownsAccount(String accountId, User user) {
+-@@ -198,6 +268,10 @@ public class ProjectService {
+-         private final List<ProjectTotals.Flow> flows = new ArrayList<>();
+-         private final List<PartnerBalances.PartnerFlow> partnerFlows = new ArrayList<>();
+-         private final Set<String> partnerIds = new HashSet<>();
+-+        private final List<ClientBalances.Sold> sold = new ArrayList<>();
+-+        private final List<ClientBalances.Paid> paid = new ArrayList<>();
+-+        private final Set<String> clientIds = new HashSet<>();
+-+        private final Set<String> itemIds = new HashSet<>();
+-         private long rows;
+- 
+- 
+-@@ -223,6 +297,21 @@ public class ProjectService {
+-             add(flowOf(income));
+-             // income the partner took himself: received by him
+-             partner(income.getPartnerId(), income.getCurrency(), income.getAmount(), false, income.getCancelled());
+-+            // a payment from a client: it settles part of his debt
+-+            if (income.getClientId() != null) {
+-+                clientIds.add(income.getClientId());
+-+                double settled = income.getSettledAmount() == null ? income.getAmount() : income.getSettledAmount();
+-+                String currency = income.getSettledCurrency() == null ? income.getCurrency() : income.getSettledCurrency();
+-+                paid.add(new ClientBalances.Paid(income.getClientId(), currency, settled,
+-+                        Boolean.TRUE.equals(income.getCancelled())));
+-+            }
+-+        }
+-+
+-+        // a sale line: no money moves, the client owes it
+-+        void add(ProjectSale sale) {
+-+            sold.add(new ClientBalances.Sold(sale.getClientId(), sale.getCurrency(), sale.getAmount()));
+-+            if (sale.getClientId() != null) clientIds.add(sale.getClientId());
+-+            if (sale.getItemId() != null) itemIds.add(sale.getItemId());
+-         }
+- 
+-         void add(Expense expense) {
+-@@ -250,6 +339,7 @@ public class ProjectService {
+-         incomseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
+-         expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
+-         transferRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
+-+        saleRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
+-         return linked;
+-     }
+- 
+-@@ -278,6 +368,10 @@ public class ProjectService {
+-                 p.getStatus() == null ? ProjectStatus.ACTIVE.name() : p.getStatus().name(),
+-                 p.getStartDate(), p.getEndDate(), p.getNotes(), p.getBudget(), p.getBudgetCurrency(),
+-                 p.getCreatedAt(), p.getClosedAt(), totals, linked.rows,
+--                PartnerBalances.of(p.getPartners(), totals, linked.partnerFlows));
+-+                PartnerBalances.of(p.getPartners(), totals, linked.partnerFlows),
+-+                ClientBalances.of(p.getClients(), linked.sold, linked.paid),
+-+                p.getItems() == null ? List.of() : p.getItems(),
+-+                SalesTotals.of(linked.sold, linked.paid, totals),
+-+                linked.sold.size());
+-     }
+- }
+-\ No newline at end of file
+-diff --git a/src/main/java/com/mybudget/server/services/project/SaleRules.java b/src/main/java/com/mybudget/server/services/project/SaleRules.java
+-index eb66224..ae46d06 100644
+---- a/src/main/java/com/mybudget/server/services/project/SaleRules.java
+-+++ b/src/main/java/com/mybudget/server/services/project/SaleRules.java
+-@@ -1,8 +1,8 @@
+- package com.mybudget.server.services.project;
+- 
+- import com.mybudget.server.dto.project.SaleRequest;
+--import com.mybudget.server.modules.ProjectItem;
+--import com.mybudget.server.modules.ProjectSale;
+-+import com.mybudget.server.modules.project.ProjectItem;
+-+import com.mybudget.server.modules.project.ProjectSale;
+- 
+- import java.time.LocalDate;
+- 
+-diff --git a/src/main/java/com/mybudget/server/services/transactions/IncomeService.java b/src/main/java/com/mybudget/server/services/transactions/IncomeService.java
+-index 529a358..8367722 100644
+---- a/src/main/java/com/mybudget/server/services/transactions/IncomeService.java
+-+++ b/src/main/java/com/mybudget/server/services/transactions/IncomeService.java
+-@@ -46,10 +46,6 @@ public class IncomeService {
+-         incomse.setDescription(cleanDescription(incomseRequest.getDescription()));
+-         incomse.setImage(incomseRequest.getImage());
+-         incomse.setUser(currentUser);
+--        ProjectService.Settled settled = projectService.settledFor(incomse.getClientId(),
+--                incomseRequest.getSettledAmount(), incomseRequest.getSettledCurrency(), incomseRequest.getAmount(), currency);
+--        incomse.setSettledAmount(settled.amount());
+--        incomse.setSettledCurrency(settled.currency());
+-         incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
+-         incomse.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
+-         incomse.setClientId(projectService.clientFor(incomse.getProjectId(), incomseRequest.getClientId(), currentUser));
+-@@ -61,6 +57,10 @@ public class IncomeService {
+-         incomse.setAccount(account);
+-         String currency = AccountBalances.resolve(account, incomseRequest.getCurrency());
+-         incomse.setCurrency(currency);
+-+        ProjectService.Settled settled = projectService.settledFor(incomse.getClientId(),
+-+                incomseRequest.getSettledAmount(), incomseRequest.getSettledCurrency(), incomseRequest.getAmount(), currency);
+-+        incomse.setSettledAmount(settled.amount());
+-+        incomse.setSettledCurrency(settled.currency());
+-         accountService.applyCashFlow(account, currency, CashFlow.IN, incomseRequest.getAmount());
+-         incomse.setNumber(referenceNumbers.next(incomse.getUser()));
+-         Incomse saved = incomseRepository.save(incomse);
+-@@ -231,6 +231,8 @@ public class IncomeService {
+-     }
+- 
+- 
+-+
+-+
+-     public List<IncomseResponse> getAllIncomseByUser() {
+-         User user = userUtils.getCurrentAuthenticatedUser();
+-         List<Incomse> incomseResponses = incomseRepository.findAllByUser(user);
+-@@ -272,7 +274,6 @@ public class IncomeService {
+-                 incomse.getSettledAmount(),
+-                 incomse.getSettledCurrency()
+-         );
+--        );
+-     }
+- 
+- 
+-diff --git a/src/test/java/com/mybudget/server/services/admin/UserDeletionServiceTest.java b/src/test/java/com/mybudget/server/services/admin/UserDeletionServiceTest.java
+-index 429b291..60bc929 100644
+---- a/src/test/java/com/mybudget/server/services/admin/UserDeletionServiceTest.java
+-+++ b/src/test/java/com/mybudget/server/services/admin/UserDeletionServiceTest.java
+-@@ -64,7 +64,7 @@ class UserDeletionServiceTest {
+-         assertEquals("ali@x.com", report.username());
+-         assertEquals(2L, report.deleted().get("accounts"));
+-         assertEquals(1L, report.deleted().get("users"));
+--        assertEquals(12, report.deleted().size());
+-+        assertEquals(13, report.deleted().size());
+- 
+-         verify(mongo).remove(user);
+-     }
+-diff --git a/src/test/java/com/mybudget/server/services/project/ClientBalancesTest.java b/src/test/java/com/mybudget/server/services/project/ClientBalancesTest.java
+-new file mode 100644
+-index 0000000..f46b55d
+---- /dev/null
+-+++ b/src/test/java/com/mybudget/server/services/project/ClientBalancesTest.java
+-@@ -0,0 +1,51 @@
+-+package com.mybudget.server.services.project;
+-+
+-+import com.mybudget.server.dto.project.ClientAmount;
+-+import com.mybudget.server.dto.project.ClientBalance;
+-+import com.mybudget.server.modules.project.ProjectClient;
+-+import org.junit.jupiter.api.Test;
+-+
+-+import java.util.List;
+-+
+-+import static org.junit.jupiter.api.Assertions.assertEquals;
+-+import static org.junit.jupiter.api.Assertions.assertTrue;
+-+
+-+class ClientBalancesTest {
+-+
+-+    private final List<ProjectClient> clients = List.of(
+-+            new ProjectClient("c1", "Ali", null, null),
+-+            new ProjectClient("c2", "Sami", "0700", null));
+-+
+-+    @Test
+-+    void soldMinusPaidPerCurrency() {
+-+        List<ClientBalance> result = ClientBalances.of(clients,
+-+                List.of(new ClientBalances.Sold("c1", "SEK", 500), new ClientBalances.Sold("c1", "SEK", 250),
+-+                        new ClientBalances.Sold("c1", "USD", 40)),
+-+                List.of(new ClientBalances.Paid("c1", "SEK", 300, false)));
+-+        ClientBalance ali = result.get(0);
+-+        assertEquals(2, ali.amounts().size());
+-+        ClientAmount sek = ali.amounts().get(0);
+-+        assertEquals("SEK", sek.currency());
+-+        assertEquals(750, sek.sold());
+-+        assertEquals(300, sek.paid());
+-+        assertEquals(450, sek.due());
+-+        assertEquals(40, ali.amounts().get(1).due());
+-+    }
+-+
+-+    @Test
+-+    void aCancelledPaymentCountsForNothing() {
+-+        List<ClientBalance> result = ClientBalances.of(clients,
+-+                List.of(new ClientBalances.Sold("c1", "SEK", 100)),
+-+                List.of(new ClientBalances.Paid("c1", "SEK", 100, true)));
+-+        assertEquals(100, result.get(0).amounts().get(0).due());
+-+    }
+-+
+-+    @Test
+-+    void payingAheadLeavesADueBelowZero() {
+-+        List<ClientBalance> result = ClientBalances.of(clients, List.of(),
+-+                List.of(new ClientBalances.Paid("c2", "SEK", 80, false)));
+-+        assertTrue(result.get(0).amounts().isEmpty());
+-+        assertEquals(-80, result.get(1).amounts().get(0).due());
+-+        assertEquals("0700", result.get(1).phone());
+-+    }
+-+}
+-diff --git a/src/test/java/com/mybudget/server/services/project/ProjectListsTest.java b/src/test/java/com/mybudget/server/services/project/ProjectListsTest.java
+-new file mode 100644
+-index 0000000..726d0b6
+---- /dev/null
+-+++ b/src/test/java/com/mybudget/server/services/project/ProjectListsTest.java
+-@@ -0,0 +1,61 @@
+-+package com.mybudget.server.services.project;
+-+
+-+import com.mybudget.server.dto.project.ClientRequest;
+-+import com.mybudget.server.dto.project.ItemRequest;
+-+import com.mybudget.server.modules.project.ProjectClient;
+-+import com.mybudget.server.modules.project.ProjectItem;
+-+import org.junit.jupiter.api.Test;
+-+
+-+import java.util.List;
+-+
+-+import static org.junit.jupiter.api.Assertions.assertEquals;
+-+import static org.junit.jupiter.api.Assertions.assertNotNull;
+-+import static org.junit.jupiter.api.Assertions.assertNull;
+-+import static org.junit.jupiter.api.Assertions.assertThrows;
+-+
+-+class ProjectListsTest {
+-+
+-+    private ClientRequest client(String id, String name) {
+-+        ClientRequest c = new ClientRequest();
+-+        c.setId(id);
+-+        c.setName(name);
+-+        return c;
+-+    }
+-+
+-+    private ItemRequest item(String name, String unit, String label) {
+-+        ItemRequest i = new ItemRequest();
+-+        i.setName(name);
+-+        i.setUnit(unit);
+-+        i.setUnitLabel(label);
+-+        i.setCurrency("SEK");
+-+        return i;
+-+    }
+-+
+-+    @Test
+-+    void clientsGetIdsAndTrimmedNames() {
+-+        List<ProjectClient> clients = ProjectLists.clients(List.of(client(null, "  Ali "), client("c2", "Sami")));
+-+        assertNotNull(clients.get(0).getId());
+-+        assertEquals("Ali", clients.get(0).getName());
+-+        assertEquals("c2", clients.get(1).getId());
+-+        assertNull(clients.get(1).getPhone());
+-+    }
+-+
+-+    @Test
+-+    void badClientsAreRefused() {
+-+        assertThrows(IllegalArgumentException.class, () -> ProjectLists.clients(List.of(client(null, " "))));
+-+        assertThrows(IllegalArgumentException.class,
+-+                () -> ProjectLists.clients(List.of(client("c1", "A"), client("c1", "B"))));
+-+    }
+-+
+-+    @Test
+-+    void itemsHaveAUnit() {
+-+        List<ProjectItem> items = ProjectLists.items(List.of(item("Hour", "hour", "x"), item("Can", "OTHER", "can"),
+-+                item("Thing", null, null)));
+-+        assertEquals("HOUR", items.get(0).getUnit());
+-+        assertNull(items.get(0).getUnitLabel());
+-+        assertEquals("can", items.get(1).getUnitLabel());
+-+        assertEquals("PIECE", items.get(2).getUnit());
+-+        assertThrows(IllegalArgumentException.class, () -> ProjectLists.items(List.of(item("X", "OTHER", null))));
+-+        assertThrows(IllegalArgumentException.class, () -> ProjectLists.items(List.of(item("X", "BOX", null))));
+-+    }
+-+}
+-diff --git a/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java b/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java
+-new file mode 100644
+-index 0000000..7438635
+---- /dev/null
+-+++ b/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java
+-@@ -0,0 +1,64 @@
+-+package com.mybudget.server.services.project;
+-+
+-+import com.mybudget.server.dto.project.SaleRequest;
+-+import com.mybudget.server.modules.project.ProjectItem;
+-+import com.mybudget.server.modules.project.ProjectSale;
+-+import org.junit.jupiter.api.Test;
+-+
+-+import java.time.LocalDate;
+-+
+-+import static org.junit.jupiter.api.Assertions.assertEquals;
+-+import static org.junit.jupiter.api.Assertions.assertNull;
+-+import static org.junit.jupiter.api.Assertions.assertThrows;
+-+
+-+class SaleRulesTest {
+-+
+-+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
+-+    private final ProjectItem hour = new ProjectItem("i1", "Digging", "HOUR", null, "SEK", 450.0);
+-+
+-+    private SaleRequest request() {
+-+        SaleRequest r = new SaleRequest();
+-+        r.setClientId("c1");
+-+        return r;
+-+    }
+-+
+-+    @Test
+-+    void anItemGivesThePriceAndCurrency() {
+-+        SaleRequest r = request();
+-+        r.setQuantity(3.5);
+-+        ProjectSale sale = new ProjectSale();
+-+        SaleRules.fill(sale, r, hour, TODAY);
+-+        assertEquals("i1", sale.getItemId());
+-+        assertEquals(450, sale.getUnitPrice());
+-+        assertEquals(1575, sale.getAmount());
+-+        assertEquals("SEK", sale.getCurrency());
+-+        assertEquals(TODAY, sale.getDate());
+-+    }
+-+
+-+    @Test
+-+    void aQuickSaleNeedsADescriptionAndCurrency() {
+-+        SaleRequest r = request();
+-+        r.setUnitPrice(200.0);
+-+        r.setCurrency("SEK");
+-+        assertThrows(IllegalArgumentException.class, () -> SaleRules.fill(new ProjectSale(), r, null, TODAY));
+-+        r.setDescription("  Moving soil ");
+-+        ProjectSale sale = new ProjectSale();
+-+        SaleRules.fill(sale, r, null, TODAY);
+-+        assertNull(sale.getItemId());
+-+        assertEquals("Moving soil", sale.getDescription());
+-+        assertEquals(1, sale.getQuantity());
+-+        assertEquals(200, sale.getAmount());
+-+    }
+-+
+-+    @Test
+-+    void wrongValuesAreRefused() {
+-+        SaleRequest noClient = new SaleRequest();
+-+        assertThrows(IllegalArgumentException.class, () -> SaleRules.fill(new ProjectSale(), noClient, hour, TODAY));
+-+        SaleRequest zero = request();
+-+        zero.setQuantity(0.0);
+-+        assertThrows(IllegalArgumentException.class, () -> SaleRules.fill(new ProjectSale(), zero, hour, TODAY));
+-+        SaleRequest future = request();
+-+        future.setDate(TODAY.plusDays(1));
+-+        assertThrows(IllegalArgumentException.class, () -> SaleRules.fill(new ProjectSale(), future, hour, TODAY));
+-+    }
+-+}
+-diff --git a/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java b/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java
+-new file mode 100644
+-index 0000000..28cbe39
+---- /dev/null
+-+++ b/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java
+-@@ -0,0 +1,44 @@
+-+package com.mybudget.server.services.project;
+-+
+-+import com.mybudget.server.dto.project.ProjectTotal;
+-+import com.mybudget.server.dto.project.SalesTotal;
+-+import org.junit.jupiter.api.Test;
+-+
+-+import java.util.List;
+-+
+-+import static org.junit.jupiter.api.Assertions.assertEquals;
+-+import static org.junit.jupiter.api.Assertions.assertTrue;
+-+
+-+class SalesTotalsTest {
+-+
+-+    @Test
+-+    void noSalesNoLines() {
+-+        assertTrue(SalesTotals.of(List.of(), List.of(),
+-+                List.of(new ProjectTotal("SEK", 100, 50, 50))).isEmpty());
+-+    }
+-+
+-+    @Test
+-+    void salesPaidOwedAndTheProfitCountingWhatIsOwed() {
+-+        List<SalesTotal> result = SalesTotals.of(
+-+                List.of(new ClientBalances.Sold("c1", "SEK", 1000), new ClientBalances.Sold("c2", "SEK", 500)),
+-+                List.of(new ClientBalances.Paid("c1", "SEK", 600, false),
+-+                        new ClientBalances.Paid("c2", "SEK", 500, true)),
+-+                List.of(new ProjectTotal("SEK", 600, 400, 200)));
+-+        assertEquals(1, result.size());
+-+        SalesTotal sek = result.get(0);
+-+        assertEquals(1500, sek.sales());
+-+        assertEquals(600, sek.paid());
+-+        assertEquals(900, sek.owed());
+-+        assertEquals(1100, sek.salesProfit());
+-+    }
+-+
+-+    @Test
+-+    void aCurrencyWithOnlyCostsShowsTheLoss() {
+-+        List<SalesTotal> result = SalesTotals.of(
+-+                List.of(new ClientBalances.Sold("c1", "SEK", 100)), List.of(),
+-+                List.of(new ProjectTotal("USD", 0, 30, -30)));
+-+        assertEquals(2, result.size());
+-+        assertEquals("USD", result.get(1).currency());
+-+        assertEquals(-30, result.get(1).salesProfit());
+-+    }
+-+}
+--- 
+-2.43.0
+-
+diff --git a/src/main/java/com/mybudget/server/controllers/ProjectController.java b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+index cb70e98..9143577 100644
+--- a/src/main/java/com/mybudget/server/controllers/ProjectController.java
++++ b/src/main/java/com/mybudget/server/controllers/ProjectController.java
+@@ -68,7 +68,7 @@ public class ProjectController {
+         return ResponseEntity.ok(projectService.updateClients(id, clients));
+     }
+ 
+-    // the whole items list; an item with sales cannot be removed (409)
++    // the whole items list; an item with sales or purchases cannot be removed (409)
+     @PutMapping("/{id}/items")
+     public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,
+                                                        @RequestBody List<ItemRequest> items) {
+diff --git a/src/main/java/com/mybudget/server/dto/Transaction.java b/src/main/java/com/mybudget/server/dto/Transaction.java
+index 180feab..41c6e9d 100644
+--- a/src/main/java/com/mybudget/server/dto/Transaction.java
++++ b/src/main/java/com/mybudget/server/dto/Transaction.java
+@@ -40,12 +40,15 @@ public class Transaction {
+     private String clientId;
+     private Double settledAmount;
+     private String settledCurrency;
++    // an expense that bought stock of a project item: how many, and the cost in the item's currency
++    private String itemId;
++    private Double quantity;
++    private Double costAmount;
+ 
+ 
+     public Transaction(String id, double amount, String category, Account sourceAccount,
+                        Account destinationAccount, String type, LocalDateTime createdAt,
+                        String description, Map<String, String> image) {
+-        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null, null, null, null
+-        , null, null);
++        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null, null, null, null, null, null, null, null, null);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java b/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java
+index bfc9d66..a44961e 100644
+--- a/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java
++++ b/src/main/java/com/mybudget/server/dto/expense/ExpenseRequest.java
+@@ -28,4 +28,9 @@ public class ExpenseRequest {
+     private String projectId;
+     // a partner of that project ("" or null = none)
+     private String partnerId;
++    // stock bought for an item of the project: how many units, and what they cost in the
++    // item's currency (the amount itself unless the money went out in another currency)
++    private String itemId;
++    private Double quantity;
++    private Double costAmount;
+ }
+diff --git a/src/main/java/com/mybudget/server/dto/expense/ExpenseResponse.java b/src/main/java/com/mybudget/server/dto/expense/ExpenseResponse.java
+index 5a5db72..865a6d0 100644
+--- a/src/main/java/com/mybudget/server/dto/expense/ExpenseResponse.java
++++ b/src/main/java/com/mybudget/server/dto/expense/ExpenseResponse.java
+@@ -25,5 +25,8 @@ public class ExpenseResponse {
+     // the project of the row, null = none (sent back on update, so the link is kept)
+     private String projectId;
+     private String partnerId;
++    private String itemId;
++    private Double quantity;
++    private Double costAmount;
+ 
+ }
+diff --git a/src/main/java/com/mybudget/server/dto/project/ItemRequest.java b/src/main/java/com/mybudget/server/dto/project/ItemRequest.java
+index 2fa7c40..ac1ca97 100644
+--- a/src/main/java/com/mybudget/server/dto/project/ItemRequest.java
++++ b/src/main/java/com/mybudget/server/dto/project/ItemRequest.java
+@@ -16,4 +16,5 @@ public class ItemRequest {
+     private String unitLabel;
+     private String currency;
+     private Double price;
++    private Boolean trackStock;
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/mybudget/server/dto/project/ItemStock.java b/src/main/java/com/mybudget/server/dto/project/ItemStock.java
+new file mode 100644
+index 0000000..11f351f
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/dto/project/ItemStock.java
+@@ -0,0 +1,9 @@
++package com.mybudget.server.dto.project;
++
++// One item's numbers, in the item's currency: bought and sold units, what is left, the average
++// cost of a unit (all purchases), the cost of what was sold, its sales, its profit and the value
++// of the stock left (left × average cost). left below zero: sold more than recorded as bought.
++public record ItemStock(String id, String name, String currency, boolean trackStock, double bought, double sold,
++                        double left, double averageCost, double costOfSold, double sales, double profit,
++                        double stockValue) {
++}
+diff --git a/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java b/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+index 7cf3ecc..c9955ef 100644
+--- a/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
++++ b/src/main/java/com/mybudget/server/dto/project/ProjectResponse.java
+@@ -30,6 +30,8 @@ public record ProjectResponse(
+         List<ProjectItem> items,
+         // sales, paid, owed and the profit counting what is owed (per currency); empty = no sales
+         List<SalesTotal> sales,
+-        long saleLines
++        long saleLines,
++        // each item: bought, sold, left, average cost, profit, value of the stock left
++        List<ItemStock> stock
+ ) {
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/mybudget/server/dto/project/SalesTotal.java b/src/main/java/com/mybudget/server/dto/project/SalesTotal.java
+index edc4dfc..599d18b 100644
+--- a/src/main/java/com/mybudget/server/dto/project/SalesTotal.java
++++ b/src/main/java/com/mybudget/server/dto/project/SalesTotal.java
+@@ -1,7 +1,9 @@
+-// SalesTotal.java
+ package com.mybudget.server.dto.project;
+ 
+ // A project's sales in one currency: sales = all sale lines, paid = what the clients paid,
+-// owed = sales - paid, salesProfit = sales - money out (profit counting what is still owed)
+-public record SalesTotal(String currency, double sales, double paid, double owed, double salesProfit) {
+-}
+\ No newline at end of file
++// owed = sales - paid, salesProfit = sales - money out (profit counting what is still owed).
++// With stock: costOfSold = average cost of the units sold, runningCosts = money out that did not
++// buy stock, profit = sales - costOfSold - runningCosts (stock still on hand is not a loss).
++public record SalesTotal(String currency, double sales, double paid, double owed, double salesProfit,
++                         double costOfSold, double runningCosts, double profit) {
++}
+diff --git a/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java b/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java
+index 1815c27..3f3af09 100644
+--- a/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java
++++ b/src/main/java/com/mybudget/server/mapMappers/AccountMapper.java
+@@ -189,6 +189,9 @@ public class AccountMapper {
+         row.setNumber(expense.getNumber());
+         row.setProjectId(expense.getProjectId());
+         row.setPartnerId(expense.getPartnerId());
++        row.setItemId(expense.getItemId());
++        row.setQuantity(expense.getQuantity());
++        row.setCostAmount(expense.getCostAmount());
+ 
+         return row;
+     }
+@@ -237,30 +240,13 @@ public class AccountMapper {
+             image.put("url", "");
+             image.put("filename", "");
+         }
+-        return new Transaction(
+-                movement.getId(),
+-                movement.getAmount(),
+-                "Debt",
+-                account,
+-                null,
+-                type,
+-                when,
+-                description,
+-                image,
+-                debt.getId(),
+-                debt.getCurrency(),
+-                false,
+-                null,
+-                null,
+-                movement.getNumber(),
+-                false,
+-                null,
+-                null,
+-                null,
+-                null,
+-                null,
+-                null
+-        );
++        // the short constructor and setters: the full one changes each time Transaction gets a field
++        Transaction row = new Transaction(movement.getId(), movement.getAmount(), "Debt", account, null,
++                type, when, description, image);
++        row.setDebtId(debt.getId());
++        row.setCurrency(debt.getCurrency());
++        row.setNumber(movement.getNumber());
++        return row;
+     }
+ 
+ }
+diff --git a/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java b/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java
+index 0de7d49..03a0e5c 100644
+--- a/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java
++++ b/src/main/java/com/mybudget/server/mapMappers/CancellationRows.java
+@@ -38,6 +38,9 @@ public final class CancellationRows {
+         reversal.setClientId(row.getClientId());
+         reversal.setSettledAmount(row.getSettledAmount());
+         reversal.setSettledCurrency(row.getSettledCurrency());
++        reversal.setItemId(row.getItemId());
++        reversal.setQuantity(row.getQuantity());
++        reversal.setCostAmount(row.getCostAmount());
+ 
+         return reversal;
+     }
+diff --git a/src/main/java/com/mybudget/server/modules/Expense.java b/src/main/java/com/mybudget/server/modules/Expense.java
+index 37ffc42..d1dd582 100644
+--- a/src/main/java/com/mybudget/server/modules/Expense.java
++++ b/src/main/java/com/mybudget/server/modules/Expense.java
+@@ -41,4 +41,9 @@ public class Expense {
+     private String projectId;
+     // the partner paid this cost himself (it counts as his capital); null = none
+     private String partnerId;
++    // stock bought for an item of the project: how many units, and what they cost in the
++    // item's currency (the amount itself unless the money went out in another currency)
++    private String itemId;
++    private Double quantity;
++    private Double costAmount;
+ }
+diff --git a/src/main/java/com/mybudget/server/modules/project/ProjectItem.java b/src/main/java/com/mybudget/server/modules/project/ProjectItem.java
+index 2ea4765..81b2731 100644
+--- a/src/main/java/com/mybudget/server/modules/project/ProjectItem.java
++++ b/src/main/java/com/mybudget/server/modules/project/ProjectItem.java
+@@ -19,4 +19,6 @@ public class ProjectItem {
+     private String unitLabel;
+     private String currency;
+     private Double price;
++    // goods with a stock (cans, a car); off for work by the hour or the trip
++    private boolean trackStock;
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/mybudget/server/services/project/ItemStocks.java b/src/main/java/com/mybudget/server/services/project/ItemStocks.java
+new file mode 100644
+index 0000000..204ad29
+--- /dev/null
++++ b/src/main/java/com/mybudget/server/services/project/ItemStocks.java
+@@ -0,0 +1,54 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.dto.project.ItemStock;
++import com.mybudget.server.modules.project.ProjectItem;
++
++import java.util.ArrayList;
++import java.util.List;
++
++// Stock and profit of each item, with the average cost of all its purchases (not FIFO).
++public final class ItemStocks {
++
++    // an expense that bought units of an item: cost in the item's currency, paid = what left the
++    // account (in paidCurrency); a cancelled purchase counts for nothing
++    public record Bought(String itemId, double quantity, double cost, String paidCurrency, double paid,
++                         boolean cancelled) {
++    }
++
++    // a sale line of an item
++    public record SoldUnits(String itemId, double quantity, String currency, double amount) {
++    }
++
++    private ItemStocks() {
++    }
++
++    public static List<ItemStock> of(List<ProjectItem> items, List<Bought> bought, List<SoldUnits> sold) {
++        List<ItemStock> result = new ArrayList<>();
++        if (items == null) return result;
++        for (ProjectItem item : items) {
++            double boughtUnits = 0, cost = 0, soldUnits = 0, sales = 0;
++            for (Bought b : bought) {
++                if (b.cancelled() || !item.getId().equals(b.itemId())) continue;
++                boughtUnits += b.quantity();
++                cost += b.cost();
++            }
++            for (SoldUnits s : sold) {
++                if (!item.getId().equals(s.itemId())) continue;
++                soldUnits += s.quantity();
++                // a sale in another currency than the item's cannot be compared with its cost
++                if (item.getCurrency() != null && item.getCurrency().equals(s.currency())) sales += s.amount();
++            }
++            double average = boughtUnits > 0 ? cost / boughtUnits : 0;
++            double left = boughtUnits - soldUnits;
++            double costOfSold = average * soldUnits;
++            result.add(new ItemStock(item.getId(), item.getName(), item.getCurrency(), item.isTrackStock(),
++                    round(boughtUnits), round(soldUnits), round(left), round(average), round(costOfSold),
++                    round(sales), round(sales - costOfSold), round(Math.max(left, 0) * average)));
++        }
++        return result;
++    }
++
++    static double round(double value) {
++        return Math.round(value * 100.0) / 100.0;
++    }
++}
+diff --git a/src/main/java/com/mybudget/server/services/project/ProjectLists.java b/src/main/java/com/mybudget/server/services/project/ProjectLists.java
+index 55c146d..3232198 100644
+--- a/src/main/java/com/mybudget/server/services/project/ProjectLists.java
++++ b/src/main/java/com/mybudget/server/services/project/ProjectLists.java
+@@ -60,7 +60,7 @@ public final class ProjectLists {
+             }
+             String currency = i.getCurrency() == null || i.getCurrency().isBlank() ? null : i.getCurrency().trim();
+             if (currency == null) throw new IllegalArgumentException("An item needs a currency");
+-            items.add(new ProjectItem(id, name, unit, unitLabel, currency, price));
++            items.add(new ProjectItem(id, name, unit, unitLabel, currency, price, Boolean.TRUE.equals(i.getTrackStock())));
+         }
+         return items;
+     }
+diff --git a/src/main/java/com/mybudget/server/services/project/ProjectService.java b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+index 80bb4bd..e255cc0 100644
+--- a/src/main/java/com/mybudget/server/services/project/ProjectService.java
++++ b/src/main/java/com/mybudget/server/services/project/ProjectService.java
+@@ -2,6 +2,7 @@ package com.mybudget.server.services.project;
+ 
+ import com.mybudget.server.dto.project.ClientRequest;
+ import com.mybudget.server.dto.project.ItemRequest;
++import com.mybudget.server.dto.project.ItemStock;
+ import com.mybudget.server.dto.project.PartnerRequest;
+ import com.mybudget.server.dto.project.ProjectRequest;
+ import com.mybudget.server.dto.project.ProjectResponse;
+@@ -181,7 +182,7 @@ public class ProjectService {
+         return toResponse(projectRepository.save(project), linked);
+     }
+ 
+-    // the whole items list at once; an item used by a sale line cannot be removed
++    // the whole items list at once; an item used by a sale line or a purchase cannot be removed
+     public ProjectResponse updateItems(String id, List<ItemRequest> requested) {
+         User user = userUtils.getCurrentAuthenticatedUser();
+         Project project = owned(id, user);
+@@ -191,7 +192,7 @@ public class ProjectService {
+         Set<String> kept = items.stream().map(ProjectItem::getId).collect(Collectors.toSet());
+         for (String used : linked.itemIds) {
+             if (!kept.contains(used)) {
+-                throw new ConflictException("An item with sales cannot be removed");
++                throw new ConflictException("An item with sales or purchases cannot be removed");
+             }
+         }
+         project.setItems(items);
+@@ -230,6 +231,35 @@ public class ProjectService {
+         return new Settled(Math.round(requestedAmount * 100.0) / 100.0, currencyCatalog.requireEnabled(requestedCurrency));
+     }
+ 
++    // ---------- stock ----------
++
++    // stock bought by an expense; no item = an ordinary cost
++    public record Purchase(String itemId, Double quantity, Double costAmount) {
++    }
++
++    // The item, units and cost (in the item's currency) to store on an expense. In the item's
++    // currency the cost is the amount; in another currency the user gives it (the exchange rate).
++    public Purchase purchaseFor(String projectId, String itemId, Double quantity, Double costAmount,
++                                double amount, String currency, User user) {
++        if (itemId == null || itemId.isBlank()) return new Purchase(null, null, null);
++        if (projectId == null) throw new IllegalArgumentException("An item needs a project");
++        String id = itemId.trim();
++        Project project = owned(projectId, user);
++        ProjectItem item = project.getItems() == null ? null
++                : project.getItems().stream().filter(i -> id.equals(i.getId())).findFirst().orElse(null);
++        if (item == null) throw new IllegalArgumentException("Unknown item");
++        if (quantity == null || quantity.isNaN() || quantity.isInfinite() || quantity <= 0) {
++            throw new IllegalArgumentException("How many units were bought?");
++        }
++        if (item.getCurrency() == null || item.getCurrency().equalsIgnoreCase(currency)) {
++            return new Purchase(id, quantity, amount);
++        }
++        if (costAmount == null || costAmount.isNaN() || costAmount.isInfinite() || costAmount <= 0) {
++            throw new IllegalArgumentException("What did the units cost in " + item.getCurrency() + "?");
++        }
++        return new Purchase(id, quantity, Math.round(costAmount * 100.0) / 100.0);
++    }
++
+     // ---------- helpers ----------
+ 
+     private boolean ownsAccount(String accountId, User user) {
+@@ -272,6 +302,8 @@ public class ProjectService {
+         private final List<ClientBalances.Paid> paid = new ArrayList<>();
+         private final Set<String> clientIds = new HashSet<>();
+         private final Set<String> itemIds = new HashSet<>();
++        private final List<ItemStocks.Bought> bought = new ArrayList<>();
++        private final List<ItemStocks.SoldUnits> soldUnits = new ArrayList<>();
+         private long rows;
+ 
+ 
+@@ -311,13 +343,24 @@ public class ProjectService {
+         void add(ProjectSale sale) {
+             sold.add(new ClientBalances.Sold(sale.getClientId(), sale.getCurrency(), sale.getAmount()));
+             if (sale.getClientId() != null) clientIds.add(sale.getClientId());
+-            if (sale.getItemId() != null) itemIds.add(sale.getItemId());
++            if (sale.getItemId() != null) {
++                itemIds.add(sale.getItemId());
++                soldUnits.add(new ItemStocks.SoldUnits(sale.getItemId(), sale.getQuantity(), sale.getCurrency(), sale.getAmount()));
++            }
+         }
+ 
+         void add(Expense expense) {
+             add(flowOf(expense));
+             // a cost the partner paid himself: his capital
+             partner(expense.getPartnerId(), expense.getCurrency(), expense.getAmount(), true, expense.getCancelled());
++            // stock bought for an item
++            if (expense.getItemId() != null) {
++                itemIds.add(expense.getItemId());
++                bought.add(new ItemStocks.Bought(expense.getItemId(),
++                        expense.getQuantity() == null ? 0 : expense.getQuantity(),
++                        expense.getCostAmount() == null ? expense.getAmount() : expense.getCostAmount(),
++                        expense.getCurrency(), expense.getAmount(), Boolean.TRUE.equals(expense.getCancelled())));
++            }
+         }
+ 
+         void add(Transfer transfer) {
+@@ -364,6 +407,7 @@ public class ProjectService {
+ 
+     private static ProjectResponse toResponse(Project p, Linked linked) {
+         List<ProjectTotal> totals = ProjectTotals.of(linked.flows);
++        List<ItemStock> stock = ItemStocks.of(p.getItems(), linked.bought, linked.soldUnits);
+         return new ProjectResponse(p.getId(), p.getName(), p.getKind() == null ? null : p.getKind().name(),
+                 p.getStatus() == null ? ProjectStatus.ACTIVE.name() : p.getStatus().name(),
+                 p.getStartDate(), p.getEndDate(), p.getNotes(), p.getBudget(), p.getBudgetCurrency(),
+@@ -371,7 +415,8 @@ public class ProjectService {
+                 PartnerBalances.of(p.getPartners(), totals, linked.partnerFlows),
+                 ClientBalances.of(p.getClients(), linked.sold, linked.paid),
+                 p.getItems() == null ? List.of() : p.getItems(),
+-                SalesTotals.of(linked.sold, linked.paid, totals),
+-                linked.sold.size());
++                SalesTotals.of(linked.sold, linked.paid, totals, stock, linked.bought),
++                linked.sold.size(),
++                stock);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/mybudget/server/services/project/SalesTotals.java b/src/main/java/com/mybudget/server/services/project/SalesTotals.java
+index 7a85ef8..7a2d220 100644
+--- a/src/main/java/com/mybudget/server/services/project/SalesTotals.java
++++ b/src/main/java/com/mybudget/server/services/project/SalesTotals.java
+@@ -1,5 +1,6 @@
+ package com.mybudget.server.services.project;
+ 
++import com.mybudget.server.dto.project.ItemStock;
+ import com.mybudget.server.dto.project.ProjectTotal;
+ import com.mybudget.server.dto.project.SalesTotal;
+ 
+@@ -8,8 +9,10 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ 
+-// A project's sales per currency, and the profit counting what the clients still owe:
+-// salesProfit = sales - money out. Nothing when the project has no sale lines.
++// A project's sales per currency, and its profit:
++// salesProfit = sales - money out (counting what the clients still owe);
++// profit = sales - cost of the units sold - running costs, so stock still on hand is no loss
++// (running costs = money out that did not buy stock). Nothing without sale lines or purchases.
+ // Payments from clients of a currency are counted even if it has no sales (paid ahead).
+ public final class SalesTotals {
+ 
+@@ -18,24 +21,46 @@ public final class SalesTotals {
+ 
+     public static List<SalesTotal> of(List<ClientBalances.Sold> sold, List<ClientBalances.Paid> paid,
+                                       List<ProjectTotal> totals) {
++        return of(sold, paid, totals, List.of(), List.of());
++    }
++
++    public static List<SalesTotal> of(List<ClientBalances.Sold> sold, List<ClientBalances.Paid> paid,
++                                      List<ProjectTotal> totals, List<ItemStock> stocks,
++                                      List<ItemStocks.Bought> bought) {
+         List<SalesTotal> result = new ArrayList<>();
+-        if (sold.isEmpty()) return result;
+-        Map<String, double[]> byCurrency = new LinkedHashMap<>(); // [sales, paid, moneyOut]
++        boolean purchases = bought.stream().anyMatch(b -> !b.cancelled());
++        if (sold.isEmpty() && !purchases) return result;
++        // [sales, paid, moneyOut, costOfSold, stockPaid]
++        Map<String, double[]> byCurrency = new LinkedHashMap<>();
+         for (ClientBalances.Sold s : sold) {
+             if (s.currency() == null) continue;
+-            byCurrency.computeIfAbsent(s.currency(), c -> new double[3])[0] += s.amount();
++            byCurrency.computeIfAbsent(s.currency(), c -> new double[5])[0] += s.amount();
+         }
+         for (ClientBalances.Paid p : paid) {
+             if (p.cancelled() || p.currency() == null) continue;
+-            byCurrency.computeIfAbsent(p.currency(), c -> new double[3])[1] += p.amount();
++            byCurrency.computeIfAbsent(p.currency(), c -> new double[5])[1] += p.amount();
+         }
+         for (ProjectTotal t : totals) {
+             if (t.moneyOut() == 0) continue;
+-            byCurrency.computeIfAbsent(t.currency(), c -> new double[3])[2] += t.moneyOut();
++            byCurrency.computeIfAbsent(t.currency(), c -> new double[5])[2] += t.moneyOut();
++        }
++        for (ItemStock s : stocks) {
++            if (s.costOfSold() == 0 || s.currency() == null) continue;
++            byCurrency.computeIfAbsent(s.currency(), c -> new double[5])[3] += s.costOfSold();
+         }
+-        byCurrency.forEach((currency, sums) -> result.add(new SalesTotal(currency,
+-                ClientBalances.round(sums[0]), ClientBalances.round(sums[1]),
+-                ClientBalances.round(sums[0] - sums[1]), ClientBalances.round(sums[0] - sums[2]))));
++        for (ItemStocks.Bought b : bought) {
++            if (b.cancelled() || b.paidCurrency() == null) continue;
++            byCurrency.computeIfAbsent(b.paidCurrency(), c -> new double[5])[4] += b.paid();
++        }
++        byCurrency.forEach((currency, x) -> {
++            double running = x[2] - x[4];
++            result.add(new SalesTotal(currency, r(x[0]), r(x[1]), r(x[0] - x[1]), r(x[0] - x[2]),
++                    r(x[3]), r(running), r(x[0] - x[3] - running)));
++        });
+         return result;
+     }
+-}
+\ No newline at end of file
++
++    private static double r(double value) {
++        return ClientBalances.round(value);
++    }
++}
+diff --git a/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java b/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
+index 5c3066d..d9061b6 100644
+--- a/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
++++ b/src/main/java/com/mybudget/server/services/transactions/ExpenseService.java
+@@ -58,6 +58,11 @@ public class ExpenseService {
+         expense.setAccount(account);
+         String currency = AccountBalances.resolve(account, expenseRequest.getCurrency());
+         expense.setCurrency(currency);
++        ProjectService.Purchase purchase = projectService.purchaseFor(expense.getProjectId(), expenseRequest.getItemId(),
++                expenseRequest.getQuantity(), expenseRequest.getCostAmount(), expenseRequest.getAmount(), currency, currentUser);
++        expense.setItemId(purchase.itemId());
++        expense.setQuantity(purchase.quantity());
++        expense.setCostAmount(purchase.costAmount());
+         accountService.applyCashFlow(account, currency, CashFlow.OUT, expenseRequest.getAmount());
+         expense.setNumber(referenceNumbers.next(expense.getUser()));
+         Expense saved = expenseRepository.save(expense);
+@@ -108,6 +113,8 @@ public class ExpenseService {
+         String newCurrency = AccountBalances.resolve(newAccount, request.getCurrency());
+         String projectId = projectService.linkFor(request.getProjectId(), expense.getProjectId(), currentUser);
+         String partnerId = projectService.partnerFor(projectId, request.getPartnerId(), currentUser);
++        ProjectService.Purchase purchase = projectService.purchaseFor(projectId, request.getItemId(),
++                request.getQuantity(), request.getCostAmount(), newAmount, newCurrency, currentUser);
+ 
+         // undo the old record, then apply the new one (same account: both on the same object)
+         // undo the old record, then apply the new one (same account: both on the same object)
+@@ -128,6 +135,9 @@ public class ExpenseService {
+             expense.setCurrency(newCurrency);
+             expense.setProjectId(projectId);
+             expense.setPartnerId(partnerId);
++            expense.setItemId(purchase.itemId());
++            expense.setQuantity(purchase.quantity());
++            expense.setCostAmount(purchase.costAmount());
+             return mapToExpenseResponse(expenseRepository.save(expense));
+         } catch (RuntimeException e) {
+             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
+@@ -258,7 +268,10 @@ public class ExpenseService {
+                 expense.getDescription(),
+                 currencyOf(expense),
+                 expense.getProjectId(),
+-                expense.getPartnerId()
++                expense.getPartnerId(),
++                expense.getItemId(),
++                expense.getQuantity(),
++                expense.getCostAmount()
+         );
+     }
+ 
+diff --git a/src/test/java/com/mybudget/server/services/project/ItemStocksTest.java b/src/test/java/com/mybudget/server/services/project/ItemStocksTest.java
+new file mode 100644
+index 0000000..b7f5a7c
+--- /dev/null
++++ b/src/test/java/com/mybudget/server/services/project/ItemStocksTest.java
+@@ -0,0 +1,41 @@
++package com.mybudget.server.services.project;
++
++import com.mybudget.server.dto.project.ItemStock;
++import com.mybudget.server.modules.project.ProjectItem;
++import org.junit.jupiter.api.Test;
++
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++class ItemStocksTest {
++
++    private final ProjectItem oil = new ProjectItem("oil", "Oil can", "OTHER", "can", "SEK", 150.0, true);
++
++    // 40 cans for 4,000 and 10 more for 1,500 → average 110; 30 sold for 150 each
++    @Test
++    void averageCostStockAndProfit() {
++        ItemStock s = ItemStocks.of(List.of(oil),
++                List.of(new ItemStocks.Bought("oil", 40, 4000, "SEK", 4000, false),
++                        new ItemStocks.Bought("oil", 10, 1500, "SEK", 1500, false),
++                        new ItemStocks.Bought("oil", 99, 9999, "SEK", 9999, true)),
++                List.of(new ItemStocks.SoldUnits("oil", 30, "SEK", 4500))).get(0);
++        assertEquals(50, s.bought());
++        assertEquals(30, s.sold());
++        assertEquals(20, s.left());
++        assertEquals(110, s.averageCost());
++        assertEquals(3300, s.costOfSold());
++        assertEquals(4500, s.sales());
++        assertEquals(1200, s.profit());
++        assertEquals(2200, s.stockValue());
++    }
++
++    @Test
++    void sellingMoreThanBoughtLeavesNoStockValue() {
++        ItemStock s = ItemStocks.of(List.of(oil), List.of(new ItemStocks.Bought("oil", 2, 200, "SEK", 200, false)),
++                List.of(new ItemStocks.SoldUnits("oil", 3, "SEK", 450))).get(0);
++        assertEquals(-1, s.left());
++        assertEquals(0, s.stockValue());
++        assertEquals(300, s.costOfSold());
++    }
++}
+diff --git a/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java b/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java
+index 7438635..9766899 100644
+--- a/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java
++++ b/src/test/java/com/mybudget/server/services/project/SaleRulesTest.java
+@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
+ class SaleRulesTest {
+ 
+     private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
+-    private final ProjectItem hour = new ProjectItem("i1", "Digging", "HOUR", null, "SEK", 450.0);
++    private final ProjectItem hour = new ProjectItem("i1", "Digging", "HOUR", null, "SEK", 450.0, false);
+ 
+     private SaleRequest request() {
+         SaleRequest r = new SaleRequest();
+diff --git a/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java b/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java
+index 28cbe39..0308b3a 100644
+--- a/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java
++++ b/src/test/java/com/mybudget/server/services/project/SalesTotalsTest.java
+@@ -41,4 +41,20 @@ class SalesTotalsTest {
+         assertEquals("USD", result.get(1).currency());
+         assertEquals(-30, result.get(1).salesProfit());
+     }
++
++    // the oil: 50 cans bought for 5,500, 30 sold (cost 3,300) for 4,500, and 200 of running costs
++    @Test
++    void stockOnHandIsNoLoss() {
++        var stock = List.of(new com.mybudget.server.dto.project.ItemStock("oil", "Oil", "SEK", true,
++                50, 30, 20, 110, 3300, 4500, 1200, 2200));
++        List<SalesTotal> result = SalesTotals.of(
++                List.of(new ClientBalances.Sold("c1", "SEK", 4500)), List.of(),
++                List.of(new ProjectTotal("SEK", 0, 5700, -5700)), stock,
++                List.of(new ItemStocks.Bought("oil", 50, 5500, "SEK", 5500, false)));
++        SalesTotal sek = result.get(0);
++        assertEquals(-1200, sek.salesProfit());
++        assertEquals(3300, sek.costOfSold());
++        assertEquals(200, sek.runningCosts());
++        assertEquals(1000, sek.profit());
++    }
+ }
+-- 
+2.43.0
+

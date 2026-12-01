@@ -40,12 +40,15 @@ public class Transaction {
     private String clientId;
     private Double settledAmount;
     private String settledCurrency;
+    // an expense that bought stock of a project item: how many, and the cost in the item's currency
+    private String itemId;
+    private Double quantity;
+    private Double costAmount;
 
 
     public Transaction(String id, double amount, String category, Account sourceAccount,
                        Account destinationAccount, String type, LocalDateTime createdAt,
                        String description, Map<String, String> image) {
-        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null, null, null, null
-        , null, null);
+        this(id, amount, category, sourceAccount, destinationAccount, type, createdAt, description, image, null, null, false, null, null, null, false, null, null, null, null, null, null, null, null, null);
     }
 }

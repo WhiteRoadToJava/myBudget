@@ -60,7 +60,7 @@ public final class ProjectLists {
             }
             String currency = i.getCurrency() == null || i.getCurrency().isBlank() ? null : i.getCurrency().trim();
             if (currency == null) throw new IllegalArgumentException("An item needs a currency");
-            items.add(new ProjectItem(id, name, unit, unitLabel, currency, price));
+            items.add(new ProjectItem(id, name, unit, unitLabel, currency, price, Boolean.TRUE.equals(i.getTrackStock())));
         }
         return items;
     }

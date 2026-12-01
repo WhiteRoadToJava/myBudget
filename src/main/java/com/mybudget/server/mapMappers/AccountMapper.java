@@ -189,6 +189,9 @@ public class AccountMapper {
         row.setNumber(expense.getNumber());
         row.setProjectId(expense.getProjectId());
         row.setPartnerId(expense.getPartnerId());
+        row.setItemId(expense.getItemId());
+        row.setQuantity(expense.getQuantity());
+        row.setCostAmount(expense.getCostAmount());
 
         return row;
     }
@@ -237,30 +240,13 @@ public class AccountMapper {
             image.put("url", "");
             image.put("filename", "");
         }
-        return new Transaction(
-                movement.getId(),
-                movement.getAmount(),
-                "Debt",
-                account,
-                null,
-                type,
-                when,
-                description,
-                image,
-                debt.getId(),
-                debt.getCurrency(),
-                false,
-                null,
-                null,
-                movement.getNumber(),
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null
-        );
+        // the short constructor and setters: the full one changes each time Transaction gets a field
+        Transaction row = new Transaction(movement.getId(), movement.getAmount(), "Debt", account, null,
+                type, when, description, image);
+        row.setDebtId(debt.getId());
+        row.setCurrency(debt.getCurrency());
+        row.setNumber(movement.getNumber());
+        return row;
     }
 
 }

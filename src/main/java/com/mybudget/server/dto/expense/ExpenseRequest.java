@@ -28,4 +28,9 @@ public class ExpenseRequest {
     private String projectId;
     // a partner of that project ("" or null = none)
     private String partnerId;
+    // stock bought for an item of the project: how many units, and what they cost in the
+    // item's currency (the amount itself unless the money went out in another currency)
+    private String itemId;
+    private Double quantity;
+    private Double costAmount;
 }
