@@ -14,6 +14,7 @@ import com.mybudget.server.repositories.DebtMovementRepository;
 import com.mybudget.server.repositories.IncomseRepository;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
+import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class IncomeService {
     private final AccountRepository accountRepository;
     private final DebtMovementRepository debtMovementRepository;
     private final ReferenceNumbers referenceNumbers;
+    private final ProjectService projectService;
 
     @Transactional
     public IncomseResponse addInccme(IncomseRequset incomseRequest) {
@@ -44,7 +46,8 @@ public class IncomeService {
         incomse.setDescription(cleanDescription(incomseRequest.getDescription()));
         incomse.setImage(incomseRequest.getImage());
         incomse.setUser(currentUser);
-
+        incomse.setProjectId(projectService.linkFor(incomseRequest.getProjectId(), null, currentUser));
+        incomse.setPartnerId(projectService.partnerFor(incomse.getProjectId(), incomseRequest.getPartnerId(), currentUser));
         String accountId = incomseRequest.getAccount().getId();
         Account account = accountRepository.findByIdAndUser(accountId, currentUser);
         if (account == null) {
@@ -112,7 +115,8 @@ public class IncomeService {
         double oldAmount = incomse.getAmount();
         double newAmount = requset.getAmount();
         String newCurrency = AccountBalances.resolve(newAccount, requset.getCurrency());
-
+        String projectId = projectService.linkFor(requset.getProjectId(), incomse.getProjectId(), currentUser);
+        String partnerId = projectService.partnerFor(projectId, requset.getPartnerId(), currentUser);
         // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
@@ -129,6 +133,8 @@ public class IncomeService {
                 incomse.setCreatedAt(requset.getCreatedAt());
             }
             incomse.setCurrency(newCurrency);
+            incomse.setProjectId(projectId);
+            incomse.setPartnerId(partnerId);
             return mapToIncomseResponse(incomseRepository.save(incomse));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);
@@ -213,10 +219,7 @@ public class IncomeService {
         return incomse;
     }
 
-    public List<IncomseResponse> getAllIncomseByAccount(Account account) {
-        List<Incomse> incomseResponses = incomseRepository.findAllByAccount(account);
-        return incomseResponses.stream().map(this::mapToIncomseResponse).toList();
-    }
+
 
 
     public List<IncomseResponse> getAllIncomseByUser() {
@@ -253,7 +256,9 @@ public class IncomeService {
                 date,
                 image,
                 incomse.getDescription(),
-                currencyOf(incomse)
+                currencyOf(incomse),
+                incomse.getProjectId(),
+                incomse.getPartnerId()
         );
     }
 

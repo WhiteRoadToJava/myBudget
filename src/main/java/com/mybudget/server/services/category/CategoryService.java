@@ -12,6 +12,7 @@ import com.mybudget.server.repositories.CategoryRepository;
 import com.mybudget.server.repositories.ExpenseRepository;
 import com.mybudget.server.repositories.IncomseRepository;
 import com.mybudget.server.repositories.ScheduleRepository;
+import com.mybudget.server.util.Quotas;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
@@ -53,8 +54,7 @@ public class CategoryService {
             throw new IllegalArgumentException("The category name is required");
         }
         categoriesOf(user); // the ready-made ones first, so the new one comes after them
-
-        Category category = new Category();
+        Quotas.checkRoom("categories", categoryRepository.countByUser(user), Quotas.CATEGORIES);        Category category = new Category();
         // the key is the id, so it is known before saving
         String id = new ObjectId().toHexString();
         category.setId(id);

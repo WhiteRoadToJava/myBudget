@@ -5,7 +5,7 @@ import com.mybudget.server.modules.Incomse;
 import com.mybudget.server.modules.User;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
-import java.time.LocalDateTime;
+
 import java.util.List;
 
 public interface IncomseRepository extends MongoRepository<Incomse, String> {
@@ -15,7 +15,8 @@ public interface IncomseRepository extends MongoRepository<Incomse, String> {
 
     boolean existsByUserAndCategory(User user, String category);
     void deleteAllByAccount(Account account);
+    long countByUser(User user);
 
-    List<Incomse> findByUserAndCreatedAtBetween(User user, LocalDateTime fromDate, LocalDateTime toDate);
-
+    List<Incomse> findAllByUserAndProjectId(User user, String projectId);
+    List<Incomse> findAllByUserAndProjectIdIsNotNull(User user);
 }

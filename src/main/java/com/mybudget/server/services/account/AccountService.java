@@ -12,6 +12,7 @@ import com.mybudget.server.modules.*;
 import com.mybudget.server.modules.enums.AccountStatus;
 import com.mybudget.server.modules.enums.CashFlow;
 import com.mybudget.server.repositories.*;
+import com.mybudget.server.util.Quotas;
 import com.mybudget.server.util.UserUtils;
 import com.mybudget.server.mapMappers.AccountMapper;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class AccountService {
         if (findAccountByNameAndUser(accountRequest.getName(), currentUser)) {
             throw new ResourceNotFoundException("Account already exists");
         }
+        Quotas.checkRoom("accounts", accountRepository.countByUser(currentUser), Quotas.ACCOUNTS);
         Date createdAt = new Date();
         double openingBalance = accountRequest.getBalance() != null ? accountRequest.getBalance() : 0.0;
         // only a currency of the app's list (the admin's) can be chosen

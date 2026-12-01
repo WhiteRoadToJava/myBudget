@@ -14,4 +14,5 @@ public interface CategoryRepository extends MongoRepository<Category, String> {
     List<Category> findByUserAndType(User user, CategoryType type);
 
     Optional<Category> findByIdAndUser(String id, User user);
+    long countByUser(User user);
 }

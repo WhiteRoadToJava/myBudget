@@ -17,5 +17,5 @@ public interface AccountRepository extends MongoRepository<Account ,  String> {
     Account findByIdAndUser(String id, User user);
 
     List<Account> findByCreatedAtBetween(LocalDateTime date1, LocalDateTime date2);
-
+    long countByUser(User user);
 }

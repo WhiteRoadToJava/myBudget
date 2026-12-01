@@ -13,7 +13,9 @@ import com.mybudget.server.services.AuthService;
 import com.mybudget.server.services.subscription.SubscriptionService;
 import com.mybudget.server.services.UserService;
 
+
 import com.mybudget.server.services.auth.PasswordResetService;
+import com.mybudget.server.util.LoginAttempts;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import com.mybudget.server.services.auth.TurnstileVerifier;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,9 +55,15 @@ public class AuthController {
     private final AccountVerificationService accountVerificationService;
     private final SubscriptionService subscriptionService;
     private final PasswordResetService passwordResetService;
+    private final LoginAttempts loginAttempts = new LoginAttempts();
+    private final TurnstileVerifier turnstileVerifier;
 
     @PostMapping("register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest registerRequest) {
+        // a person, not a script, before any email is sent
+        if (!turnstileVerifier.verify(registerRequest.getCaptchaToken())) {
+            return ResponseEntity.badRequest().body(Map.of("code", "CAPTCHA_FAILED"));
+        }
         // check if username already exists
         if (userService.existsByUsername(registerRequest.getUsername())) {
             return ResponseEntity
@@ -101,8 +110,20 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login (@Valid @RequestBody AuthRequest authRequest, HttpServletResponse response){
+    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest authRequest, HttpServletResponse response) {
+        long locked = loginAttempts.retryAfter(authRequest.getUsername(), System.currentTimeMillis());
+        if (locked > 0) {
+            return ResponseEntity
+                    .status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(locked))
+                    .body(Map.of("code", "TOO_MANY_ATTEMPTS", "retryAfter", locked));
+        }
 
+        // after wrong passwords, the page must show the CAPTCHA and send its token
+        if (loginAttempts.needsCaptcha(authRequest.getUsername(), System.currentTimeMillis())
+                && !turnstileVerifier.verify(authRequest.getCaptchaToken())) {
+            return ResponseEntity.badRequest().body(Map.of("code", "CAPTCHA_REQUIRED"));
+        }
         try {
             // authenticate user
             Authentication authentication = authenticationManager.authenticate(
@@ -111,6 +132,7 @@ public class AuthController {
                             authRequest.getPassword()
                     )
             );
+            loginAttempts.succeeded(authRequest.getUsername());
 
             // set authentication in the security context
             SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -150,10 +172,12 @@ public class AuthController {
                                 "code", "ACCOUNT_NOT_ACTIVATED",
                                 "message", "Account is not activated. Check your email."));
             }
+            loginAttempts.failed(authRequest.getUsername(), System.currentTimeMillis());
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
                     .body("Incorrect username or password");
         } catch (AuthenticationException e) {
+            loginAttempts.failed(authRequest.getUsername(), System.currentTimeMillis());
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
                     .body("Incorrect username or password");

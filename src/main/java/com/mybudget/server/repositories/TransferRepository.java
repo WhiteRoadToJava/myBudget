@@ -13,6 +13,9 @@ public interface TransferRepository extends MongoRepository<Transfer, String> {
     List<Transfer> findAllBySourceAccountOrDestinationAccountOrSendFeeAccountOrReceiveFeeAccount(
             Account source, Account destination, Account sendFeeAccount, Account receiveFeeAccount);
     List<Transfer> findAllByUser(String userId);
+    long countByUser(User user);
 
+    List<Transfer> findAllByUserAndProjectId(User user, String projectId);
+    List<Transfer> findAllByUserAndProjectIdIsNotNull(User user);
     List<Transfer> findByUserAndCreatedAtBetween(User user, LocalDateTime date1, LocalDateTime date2);
 }

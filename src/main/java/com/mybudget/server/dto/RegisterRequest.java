@@ -27,6 +27,8 @@ public class RegisterRequest {
     private String phone;
     private String expireDate;
     private String language;
+    // the Turnstile token from the page; checked only when needed
+    private String captchaToken;
 
     public RegisterRequest(){
 
@@ -100,5 +102,13 @@ public class RegisterRequest {
 
     public void setLanguage(String language) {
         this.language = language;
+    }
+
+    public String getCaptchaToken() {
+        return captchaToken;
+    }
+
+    public void setCaptchaToken(String captchaToken) {
+        this.captchaToken = captchaToken;
     }
 }

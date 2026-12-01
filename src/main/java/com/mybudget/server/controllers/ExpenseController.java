@@ -3,7 +3,6 @@ package com.mybudget.server.controllers;
 import com.mybudget.server.dto.common.CancelRequest;
 import com.mybudget.server.dto.expense.ExpenseRequest;
 import com.mybudget.server.dto.expense.ExpenseResponse;
-import com.mybudget.server.modules.Account;
 import com.mybudget.server.services.transactions.ExpenseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -56,11 +55,6 @@ public class ExpenseController {
         return ResponseEntity.ok(expenseService.restoreExpense(expenseId));
     }
 
-    @GetMapping("/account")
-    public ResponseEntity<?> getAllExpensesByAccount(@RequestBody Account account) {
-        List<ExpenseResponse> list = expenseService.getAllExpensesByAccount(account);
-        return ResponseEntity.status(HttpStatus.OK).body(list);
-    }
 
     @GetMapping("/find-expense/{expenseId}")
     public ResponseEntity<?> getExpenseById(@PathVariable String expenseId) {

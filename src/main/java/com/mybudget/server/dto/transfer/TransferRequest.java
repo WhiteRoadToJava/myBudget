@@ -36,4 +36,10 @@ public class TransferRequest {
     private String destinationCurrency;
     private String sendFeeCurrency;
     private String receiveFeeCurrency;
+    // a project of the user ("" or null = none)
+    private String projectId;
+    // a partner of that project ("" or null = none)
+    private String partnerId;
+    // with a partner: CAPITAL or DISTRIBUTION
+    private String partnerRole;
 }

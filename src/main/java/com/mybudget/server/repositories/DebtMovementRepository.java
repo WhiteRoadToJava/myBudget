@@ -28,4 +28,6 @@ public interface DebtMovementRepository extends MongoRepository<DebtMovement, St
 
     List<DebtMovement> findAllByUserAndDateBetweenAndMirroredTransactionIdIsNull(
             User user, Range<LocalDate> dates);
+
+    long countByUser(User user);
 }

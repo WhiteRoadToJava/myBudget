@@ -34,5 +34,9 @@ public class Incomse {
     private LocalDateTime cancelledAt;
     private String cancelReason;
     private String type = "incomse";
+    // the project this row belongs to (ProjectService.linkFor); null = none
+    private String projectId;
+    // the partner took this money himself (it counts as received by him); null = none
+    private String partnerId;
     private Map<String, String> image;
 }
