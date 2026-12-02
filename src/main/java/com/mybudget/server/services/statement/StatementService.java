@@ -132,7 +132,7 @@ public class StatementService {
         return (safe.isEmpty() ? "statement" : safe) + "-" + currency + "-" + from + "_" + to + ".pdf";
     }
 
-    private byte[] render(String html, boolean rtl) {
+    public byte[] render(String html, boolean rtl) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();

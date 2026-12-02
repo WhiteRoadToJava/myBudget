@@ -25,5 +25,8 @@ public class ExpenseResponse {
     // the project of the row, null = none (sent back on update, so the link is kept)
     private String projectId;
     private String partnerId;
+    private String itemId;
+    private Double quantity;
+    private Double costAmount;
 
 }

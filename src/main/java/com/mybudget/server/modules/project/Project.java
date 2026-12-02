@@ -1,5 +1,6 @@
-package com.mybudget.server.modules;
+package com.mybudget.server.modules.project;
 
+import com.mybudget.server.modules.User;
 import com.mybudget.server.modules.enums.ProjectKind;
 import com.mybudget.server.modules.enums.ProjectStatus;
 import lombok.Getter;
@@ -40,4 +41,7 @@ public class Project {
     private LocalDateTime closedAt;
     // the partners (investors) and their shares of the profit; empty = no partners
     private List<ProjectPartner> partners = new ArrayList<>();
+    // the people the project sells to (its own list) and what it sells
+    private List<ProjectClient> clients = new ArrayList<>();
+    private List<ProjectItem> items = new ArrayList<>();
 }

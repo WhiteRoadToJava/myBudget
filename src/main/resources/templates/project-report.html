@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${lang}" th:dir="${dir}">
+<head>
+    <meta charset="UTF-8"/>
+    <title th:text="${t.reportTitle}">Project report</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 14mm 12mm 16mm 12mm;
+            @bottom-center {
+                content: counter(page) " / " counter(pages);
+                font-family: 'NotoSans';
+                font-size: 9pt;
+                color: #555;
+            }
+        }
+        body { font-family: 'Naskh', 'NotoSans'; font-size: 10pt; color: #1b1f2a; margin: 0; }
+        .num { font-family: 'NotoSans', 'Naskh'; direction: ltr; }
+        .head { width: 100%; border-bottom: 3px solid #3d3a8c; padding-bottom: 6pt; margin-bottom: 8pt; }
+        .head td { vertical-align: top; }
+        .title { font-size: 22pt; font-weight: 700; color: #3d3a8c; }
+        .printed { font-size: 8.5pt; color: #555; }
+        html[dir="rtl"] .end { text-align: left; }
+        html[dir="ltr"] .end { text-align: right; }
+        .info { width: 100%; margin-bottom: 10pt; }
+        .info td { padding: 2pt 4pt; }
+        .label { color: #555; width: 22%; }
+        .value { font-weight: 700; }
+        .partner { font-size: 14pt; font-weight: 700; }
+        .currency { font-size: 13pt; font-weight: 700; color: #3d3a8c; margin: 12pt 0 4pt 0; }
+        table.numbers { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
+        table.numbers td { padding: 5pt 4pt; border: 1px solid #d6d8e4; text-align: center; }
+        table.numbers .label { width: 25%; }
+        .due { color: #2a7a3c; font-weight: 700; }
+        .overpaid { color: #c42b2b; font-weight: 700; }
+        .rule { font-size: 8.5pt; color: #555; margin-bottom: 6pt; }
+        table.rows { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+        table.rows thead { display: table-header-group; }
+        table.rows th { background: #3d3a8c; color: #fff; padding: 5pt 4pt; font-size: 9.5pt; }
+        table.rows td { padding: 5pt 4pt; border-bottom: 1px solid #d6d8e4; vertical-align: top; }
+        table.rows tr { page-break-inside: avoid; }
+        table.rows tbody tr:nth-child(even) td { background: #eceaf6; }
+        .in { color: #2a3c9c; }
+        .out { color: #c42b2b; }
+        .center { text-align: center; }
+        .empty { color: #555; text-align: center; padding: 8pt; }
+
+        h2 { font-size: 13pt; color: #3d3a8c; margin: 14pt 0 4pt 0; }
+        table.grid { width: 100%; border-collapse: collapse; margin-bottom: 6pt; -fs-table-paginate: paginate; }
+        table.grid thead { display: table-header-group; }
+        table.grid th { background: #3d3a8c; color: #fff; padding: 4pt; font-size: 9pt; }
+        table.grid td { padding: 4pt; border-bottom: 1px solid #d6d8e4; text-align: center; }
+        table.grid tr { page-break-inside: avoid; }
+        table.grid tbody tr:nth-child(even) td { background: #eceaf6; }
+        .name { font-weight: 700; }
+        .small { font-size: 8.5pt; color: #555; }
+    </style>
+</head>
+<body>
+<table class="head">
+    <tr>
+        <td><div class="title" th:text="${t.reportTitle}">Project report</div></td>
+        <td class="end printed"><span th:text="${t.printed}">Printed</span> <span class="num" th:text="${printed}">01/12/2026</span></td>
+    </tr>
+</table>
+
+<table class="info">
+    <tr><td class="label" th:text="${t.project}">Project</td><td class="partner" th:text="${project}">Excavator</td></tr>
+    <tr><td class="label" th:text="${t.status}">Status</td><td class="value" th:text="${status}">Active</td></tr>
+    <tr th:if="${!#strings.isEmpty(dates)}"><td class="label" th:text="${t.dates}">Dates</td><td class="value num" th:text="${dates}"></td></tr>
+    <tr th:if="${!#strings.isEmpty(budget)}"><td class="label" th:text="${t.budget}">Budget</td><td class="value num" th:text="${budget}"></td></tr>
+    <tr th:if="${!#strings.isEmpty(notes)}"><td class="label" th:text="${t.notes}">Notes</td><td th:text="${notes}"></td></tr>
+</table>
+
+<h2 th:text="${t.money}">Money</h2>
+<table class="grid">
+    <thead><tr>
+        <th th:text="${t.currency}">Currency</th><th th:text="${t.moneyIn}">In</th>
+        <th th:text="${t.moneyOut}">Out</th><th th:text="${t.cashProfit}">Cash profit</th>
+    </tr></thead>
+    <tbody>
+    <tr th:if="${#lists.isEmpty(totals)}"><td colspan="4" class="empty" th:text="${t.noMoney}">No money</td></tr>
+    <tr th:each="m : ${totals}">
+        <td class="num" th:text="${m.currency}">SEK</td><td class="num in" th:text="${m.moneyIn}"></td>
+        <td class="num out" th:text="${m.moneyOut}"></td>
+        <td class="num" th:classappend="${m.loss} ? 'overpaid' : 'due'" th:text="${m.profit}"></td>
+    </tr>
+    </tbody>
+</table>
+<div class="rule" th:text="${t.cashRule}">Cash profit = in − out</div>
+
+<div th:if="${!#lists.isEmpty(sales)}">
+    <h2 th:text="${t.sales}">Sales</h2>
+    <table class="grid">
+        <thead><tr>
+            <th th:text="${t.currency}">Currency</th><th th:text="${t.salesTotal}">Sales</th><th th:text="${t.owed}">Owed</th>
+            <th th:if="${withStock}" th:text="${t.costOfSold}">Cost of sold</th>
+            <th th:if="${withStock}" th:text="${t.runningCosts}">Running costs</th>
+            <th th:text="${withStock} ? ${t.stockProfit} : ${t.salesProfit}">Profit</th>
+        </tr></thead>
+        <tbody>
+        <tr th:each="s : ${sales}">
+            <td class="num" th:text="${s.currency}">SEK</td><td class="num" th:text="${s.sales}"></td>
+            <td class="num" th:text="${s.owed}"></td>
+            <td th:if="${withStock}" class="num" th:text="${s.costOfSold}"></td>
+            <td th:if="${withStock}" class="num" th:text="${s.runningCosts}"></td>
+            <td class="num" th:classappend="${s.loss} ? 'overpaid' : 'due'" th:text="${s.profit}"></td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+<div th:if="${!#lists.isEmpty(stock)}">
+    <h2 th:text="${t.stock}">Stock</h2>
+    <table class="grid">
+        <thead><tr>
+            <th th:text="${t.item}">Item</th><th th:text="${t.bought}">Bought</th><th th:text="${t.soldUnits}">Sold</th>
+            <th th:text="${t.left}">Left</th><th th:text="${t.averageCost}">Average cost</th>
+            <th th:text="${t.profit}">Profit</th><th th:text="${t.stockValue}">Stock value</th>
+        </tr></thead>
+        <tbody>
+        <tr th:each="s : ${stock}">
+            <td class="name" th:text="${s.name}">Oil</td><td class="num" th:text="${s.bought}"></td>
+            <td class="num" th:text="${s.sold}"></td><td class="num" th:text="${s.left}"></td>
+            <td class="num" th:text="${s.averageCost + ' ' + s.currency}"></td>
+            <td class="num" th:classappend="${s.loss} ? 'overpaid' : 'due'" th:text="${s.profit + ' ' + s.currency}"></td>
+            <td class="num" th:text="${s.stockValue + ' ' + s.currency}"></td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+<div th:if="${!#lists.isEmpty(clients)}">
+    <h2 th:text="${t.clients}">Clients</h2>
+    <table class="grid">
+        <thead><tr>
+            <th th:text="${t.client}">Client</th><th th:text="${t.currency}">Currency</th><th th:text="${t.sold}">Bought</th>
+            <th th:text="${t.paid}">Paid</th><th th:text="${t.due}">Still owes</th>
+        </tr></thead>
+        <tbody>
+        <tr th:each="c : ${clients}">
+            <td class="name" th:text="${c.name}">Ali</td><td class="num" th:text="${c.currency}"></td>
+            <td class="num" th:text="${c.sold}"></td><td class="num" th:text="${c.paid}"></td>
+            <td class="num" th:classappend="${c.owes} ? 'overpaid' : 'due'" th:text="${c.due}"></td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+<div th:if="${!#lists.isEmpty(partners)}">
+    <h2 th:text="${t.partners}">Partners</h2>
+    <table class="grid">
+        <thead><tr>
+            <th th:text="${t.partner}">Partner</th><th th:text="${t.share}">Share</th><th th:text="${t.currency}">Currency</th>
+            <th th:text="${t.capital}">Capital</th><th th:text="${t.profitShare}">Part</th>
+            <th th:text="${t.received}">Received</th><th th:text="${t.partnerDue}">Still due</th>
+        </tr></thead>
+        <tbody>
+        <tr th:each="p : ${partners}">
+            <td class="name" th:text="${p.name}">Khaled</td><td class="num" th:text="${p.share}"></td>
+            <td class="num" th:text="${p.currency}"></td><td class="num" th:text="${p.capital}"></td>
+            <td class="num" th:text="${p.profitShare}"></td><td class="num" th:text="${p.received}"></td>
+            <td class="num" th:text="${p.due}"></td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

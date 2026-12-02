@@ -1,12 +1,18 @@
 package com.mybudget.server.controllers;
 
+import com.mybudget.server.dto.project.ClientRequest;
+import com.mybudget.server.dto.project.ItemRequest;
 import com.mybudget.server.dto.project.PartnerRequest;
 import com.mybudget.server.dto.project.ProjectRequest;
 import com.mybudget.server.dto.project.ProjectResponse;
+import com.mybudget.server.dto.project.SaleRequest;
+import com.mybudget.server.dto.project.SaleResponse;
+import com.mybudget.server.services.project.PartnerStatementService;
+import com.mybudget.server.services.project.ProjectSaleService;
+import com.mybudget.server.services.project.ProjectReportService;
 import com.mybudget.server.services.project.ProjectService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,6 +22,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProjectController {
     private final ProjectService projectService;
+    private final PartnerStatementService partnerStatementService;
+    private final ProjectSaleService projectSaleService;
+    private final ProjectReportService projectReportService;
 
     @GetMapping
     public ResponseEntity<List<ProjectResponse>> list() {
@@ -54,10 +63,78 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.updatePartners(id, partners));
     }
 
+    // the whole clients list; a client with sales or payments cannot be removed (409)
+    @PutMapping("/{id}/clients")
+    public ResponseEntity<ProjectResponse> updateClients(@PathVariable String id,
+                                                         @RequestBody List<ClientRequest> clients) {
+        return ResponseEntity.ok(projectService.updateClients(id, clients));
+    }
+
+    // the whole items list; an item with sales or purchases cannot be removed (409)
+    @PutMapping("/{id}/items")
+    public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,
+                                                       @RequestBody List<ItemRequest> items) {
+        return ResponseEntity.ok(projectService.updateItems(id, items));
+    }
+
+    @GetMapping("/{id}/sales")
+    public ResponseEntity<List<SaleResponse>> sales(@PathVariable String id) {
+        return ResponseEntity.ok(projectSaleService.list(id));
+    }
+
+    @PostMapping("/{id}/sales")
+    public ResponseEntity<SaleResponse> createSale(@PathVariable String id, @RequestBody SaleRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(projectSaleService.create(id, request));
+    }
+
+    @PutMapping("/{id}/sales/{saleId}")
+    public ResponseEntity<SaleResponse> updateSale(@PathVariable String id, @PathVariable String saleId,
+                                                   @RequestBody SaleRequest request) {
+        return ResponseEntity.ok(projectSaleService.update(id, saleId, request));
+    }
+
+    @DeleteMapping("/{id}/sales/{saleId}")
+    public ResponseEntity<Void> deleteSale(@PathVariable String id, @PathVariable String saleId) {
+        projectSaleService.delete(id, saleId);
+        return ResponseEntity.noContent().build();
+    }
+
     // only a project without transactions; otherwise 409 and the page offers to close it
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         projectService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // one partner's statement in this project as a PDF, in the user's language
+    @GetMapping("/{id}/partners/{partnerId}/statement.pdf")
+    public ResponseEntity<byte[]> partnerStatement(@PathVariable String id, @PathVariable String partnerId,
+                                                   @RequestParam(defaultValue = "ar") String lang) {
+        byte[] pdf = partnerStatementService.pdf(id, partnerId, lang);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(PartnerStatementService.fileName(partnerId)).build().toString())
+                .body(pdf);
+    }
+
+    // one client's statement in this project as a PDF, in the user's language
+    @GetMapping("/{id}/clients/{clientId}/statement.pdf")
+    public ResponseEntity<byte[]> clientStatement(@PathVariable String id, @PathVariable String clientId,
+                                                  @RequestParam(defaultValue = "ar") String lang) {
+        return pdf(projectReportService.clientPdf(id, clientId, lang), ProjectReportService.fileName(clientId, "client"));
+    }
+
+    // the project report: money, sales, stock, clients and partners
+    @GetMapping("/{id}/report.pdf")
+    public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang) {
+        return pdf(projectReportService.reportPdf(id, lang), ProjectReportService.fileName(id, "project"));
+    }
+
+    private static ResponseEntity<byte[]> pdf(byte[] body, String fileName) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(fileName).build().toString())
+                .body(body);
     }
 }

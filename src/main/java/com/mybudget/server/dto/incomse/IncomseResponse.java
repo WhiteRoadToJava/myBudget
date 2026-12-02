@@ -28,4 +28,9 @@ public class IncomseResponse {
     // the project of the row, null = none (sent back on update, so the link is kept)
     private String projectId;
     private String partnerId;
+    // a payment from a client of the project; it settles settledAmount in settledCurrency of
+    // his debt (same as amount/currency unless the money came in another currency)
+    private String clientId;
+    private Double settledAmount;
+    private String settledCurrency;
 }

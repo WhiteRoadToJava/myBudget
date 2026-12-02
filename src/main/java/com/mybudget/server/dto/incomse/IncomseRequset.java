@@ -28,4 +28,9 @@ public class IncomseRequset {
     private String projectId;
     // a partner of that project ("" or null = none)
     private String partnerId;
+    // a payment from a client of the project; it settles settledAmount in settledCurrency of
+    // his debt (same as amount/currency unless the money came in another currency)
+    private String clientId;
+    private Double settledAmount;
+    private String settledCurrency;
 }

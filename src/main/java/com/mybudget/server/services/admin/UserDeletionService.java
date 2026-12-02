@@ -5,6 +5,8 @@ import com.mybudget.server.exeptions.ConflictException;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.*;
 import com.mybudget.server.modules.enums.Role;
+import com.mybudget.server.modules.project.Project;
+import com.mybudget.server.modules.project.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,6 +71,7 @@ public class UserDeletionService {
         deleted.put("expenses", remove(byUser, Expense.class));
         deleted.put("accounts", remove(byUser, Account.class));
         deleted.put("projects", remove(byUser, Project.class));
+        deleted.put("projectSales", remove(byUser, ProjectSale.class));
         deleted.put("totalBalance", remove(new Query(Criteria.where("user").is(user.getId())), TotalBalance.class));
         deleted.put("paymentRequests", remove(new Query(Criteria.where("userId").is(user.getId())), PaymentRequest.class));
         deleted.put("verificationTokens", remove(new Query(Criteria.where("username").is(user.getUsername())), VerificationToken.class));

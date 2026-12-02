@@ -35,6 +35,12 @@ public final class CancellationRows {
         reversal.setProjectId(row.getProjectId());
         reversal.setPartnerId(row.getPartnerId());
         reversal.setPartnerRole(row.getPartnerRole());
+        reversal.setClientId(row.getClientId());
+        reversal.setSettledAmount(row.getSettledAmount());
+        reversal.setSettledCurrency(row.getSettledCurrency());
+        reversal.setItemId(row.getItemId());
+        reversal.setQuantity(row.getQuantity());
+        reversal.setCostAmount(row.getCostAmount());
 
         return reversal;
     }
