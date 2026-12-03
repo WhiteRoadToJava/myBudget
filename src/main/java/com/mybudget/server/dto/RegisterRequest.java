@@ -1,5 +1,6 @@
 package com.mybudget.server.dto;
 
+import com.mybudget.server.util.Emails;
 import jakarta.validation.constraints.NotBlank;
 
 
@@ -51,7 +52,7 @@ public class RegisterRequest {
     }
 
     public @NotBlank String getUsername() {
-        return username;
+        return Emails.normalize(username);
     }
 
     public @NotBlank String getPassword() {
