@@ -251,7 +251,7 @@ public class SubscriptionService {
                 infoOf(user));
     }
 
-    private boolean isAdmin(User user) {
+    public boolean isAdmin(User user) {
         return user.getRoles() != null && user.getRoles().contains(Role.ADMIN);
     }
 

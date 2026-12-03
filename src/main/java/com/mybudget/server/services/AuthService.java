@@ -3,8 +3,10 @@ package com.mybudget.server.services;
 import com.mybudget.server.dto.auth.PasswordRequest;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.User;
+import com.mybudget.server.modules.enums.NotificationType;
 import com.mybudget.server.modules.enums.Role;
 import com.mybudget.server.repositories.UserRepository;
+import com.mybudget.server.services.notification.NotificationService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +20,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final UserUtils userUtils;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     // register user
     public void registerUser(User user) {
@@ -51,5 +54,6 @@ public class AuthService {
         };
         currentUser.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(currentUser);
+        notificationService.notify(currentUser, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
     }
 }

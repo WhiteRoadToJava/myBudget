@@ -1,5 +1,6 @@
 package com.mybudget.server.config;
 
+import com.mybudget.server.modules.Notification;
 import com.mybudget.server.modules.User;
 import com.mybudget.server.modules.VerificationToken;
 import jakarta.annotation.PostConstruct;
@@ -29,6 +30,10 @@ public class MongoIndexInitializer {
         ensure(VerificationToken.class, new Index().on("username", Sort.Direction.ASC).on("type", Sort.Direction.ASC));
         // prevents duplicate registrations of the same email
         ensure(User.class, new Index().on("username", Sort.Direction.ASC).unique());
+        // notifications: the user's list newest first, once a day per thing, deleted after 90 days
+        ensure(Notification.class, new Index().on("userId", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC));
+        ensure(Notification.class, new Index().on("key", Sort.Direction.ASC).unique());
+        ensure(Notification.class, new Index().on("createdAt", Sort.Direction.ASC).expire(90, java.util.concurrent.TimeUnit.DAYS));
     }
 
     private void ensure(Class<?> type, Index index){

@@ -1,5 +1,6 @@
 package com.mybudget.server.services.schedule;
 
+import com.mybudget.server.modules.enums.NotificationType;
 import com.mybudget.server.services.account.AccountBalances;
 
 import com.mybudget.server.dto.expense.ExpenseRequest;
@@ -17,6 +18,8 @@ import com.mybudget.server.modules.enums.ScheduleInterval;
 import com.mybudget.server.modules.enums.TransactionType;
 import com.mybudget.server.repositories.AccountRepository;
 import com.mybudget.server.repositories.ScheduleRepository;
+import com.mybudget.server.services.notification.NotificationService;
+import com.mybudget.server.services.notification.ScheduleNotices;
 import com.mybudget.server.services.transactions.ExpenseService;
 import com.mybudget.server.services.transactions.IncomeService;
 import com.mybudget.server.services.transactions.TransferService;
@@ -50,6 +53,7 @@ public class ScheduleService {
     private final ScheduleMapper scheduleMapper;
     private final DebtService debtService;
     private final SubscriptionService subscriptionService;
+    private final NotificationService notificationService;
 
 
     public ScheduleResponse executeSchedule(ScheduleRequest request) {
@@ -157,12 +161,14 @@ public class ScheduleService {
                 if (!subscriptionService.canWrite(schedule.getUser())) {
                     updateNextExecutionDate(schedule);
                     log.info("Skipped schedule id={}: the user's subscription has ended", schedule.getId());
+                    tell(schedule, NotificationType.SCHEDULE_SKIPPED, "/user/subscription");
                     continue;
                 }
                 processSchedule(schedule);
             } catch (Exception e) {
                 // one failing schedule must not stop the others
                 log.error("Failed to process schedule id={}: {}", schedule.getId(), e.getMessage());
+                tell(schedule, NotificationType.SCHEDULE_FAILED, "/user/schedule");
             }
         }
     }
@@ -176,16 +182,19 @@ public class ScheduleService {
                 IncomseRequset request = mapToIncomeRequest(schedule);
                 incomeService.excuteIncomse(request, user);
                 updateNextExecutionDate(schedule);
+                tell(schedule, NotificationType.SCHEDULE_DONE, "/user/transactions");
             }
             case EXPENSE -> {
                 ExpenseRequest request = mapToExpenseRequest(schedule);
                 expenseService.addExpense(request, user);
                 updateNextExecutionDate(schedule);
+                tell(schedule, NotificationType.SCHEDULE_DONE, "/user/transactions");
             }
             case TRANSFER -> {
                 TransferRequest request = mapToTransferRequest(schedule);
                 transferService.executeTransfer(request, user);
                 updateNextExecutionDate(schedule);
+                tell(schedule, NotificationType.SCHEDULE_DONE, "/user/transactions");
             }
             case DEBT_PAYMENT -> processDebtPayment(schedule, user);
         }
@@ -195,6 +204,7 @@ public class ScheduleService {
         if (schedule.getSourceAccount() == null) {
             stopSchedule(schedule);
             log.warn("Debt payment schedule id={} stopped: its account was deleted", schedule.getId());
+            tell(schedule, NotificationType.SCHEDULE_STOPPED, "/user/schedule");
             return;
         }
         DebtService.ScheduledPayment result;
@@ -205,13 +215,22 @@ public class ScheduleService {
         } catch (ResourceNotFoundException | IllegalArgumentException e) {
             stopSchedule(schedule);
             log.warn("Debt payment schedule id={} stopped : {}", schedule.getId(), e.getMessage());
+            tell(schedule, NotificationType.SCHEDULE_STOPPED, "/user/schedule");
             return;
         }
         if (result == DebtService.ScheduledPayment.PAID) {
             updateNextExecutionDate(schedule);
+            tell(schedule, NotificationType.SCHEDULE_DONE, "/user/debts/" + schedule.getDebtId());
         } else {
             stopSchedule(schedule);
+            // the debt is paid off (or nothing was left to pay): the schedule's work is done
+            tell(schedule, NotificationType.DEBT_FINISHED, "/user/debts/" + schedule.getDebtId());
         }
+    }
+
+    // a notification about this schedule (once a day at most)
+    private void tell(Schedule schedule, NotificationType type, String link) {
+        notificationService.notify(schedule.getUser(), type, schedule.getId(), ScheduleNotices.params(schedule), link);
     }
 
     private void stopSchedule(Schedule schedule) {

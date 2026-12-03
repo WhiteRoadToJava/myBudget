@@ -5,11 +5,13 @@ import com.mybudget.server.exeptions.InvalidTokenException;
 import com.mybudget.server.exeptions.InvalidTokenException.Reason;
 import com.mybudget.server.modules.User;
 import com.mybudget.server.modules.VerificationToken;
+import com.mybudget.server.modules.enums.NotificationType;
 import com.mybudget.server.modules.enums.TokenType;
 import com.mybudget.server.repositories.UserRepository;
 import com.mybudget.server.services.TokenService;
 import com.mybudget.server.services.mail.EmailService;
 import com.mybudget.server.services.mail.EmailTemplates;
+import com.mybudget.server.services.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 
 
@@ -32,6 +34,7 @@ public class PasswordResetService {
     private final EmailTemplates emailTemplates;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationService notificationService;
 
     @Value("${app.frontend.path}")
     private String frontendUrl;
@@ -64,6 +67,7 @@ public class PasswordResetService {
             user.setEnabled(true);
         }
         userRepository.save(user);
+        notificationService.notify(user, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
     }
 }
 
