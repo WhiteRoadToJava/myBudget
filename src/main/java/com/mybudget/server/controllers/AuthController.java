@@ -6,10 +6,12 @@ import com.mybudget.server.dto.auth.*;
 import com.mybudget.server.dto.RegisterRequest;
 import com.mybudget.server.dto.RegisterResponse;
 import com.mybudget.server.dto.auth.password.ResetPasswordRequest;
+import com.mybudget.server.modules.enums.NotificationType;
 import com.mybudget.server.modules.enums.Role;
 import com.mybudget.server.modules.User;
 import com.mybudget.server.services.AccountVerificationService;
 import com.mybudget.server.services.AuthService;
+import com.mybudget.server.services.notification.NotificationService;
 import com.mybudget.server.services.subscription.SubscriptionService;
 import com.mybudget.server.services.UserService;
 
@@ -57,6 +59,7 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
     private final LoginAttempts loginAttempts = new LoginAttempts();
     private final TurnstileVerifier turnstileVerifier;
+    private final NotificationService notificationService;
 
     @PostMapping("register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest registerRequest) {
@@ -178,6 +181,7 @@ public class AuthController {
                     .body("Incorrect username or password");
         } catch (AuthenticationException e) {
             loginAttempts.failed(authRequest.getUsername(), System.currentTimeMillis());
+            tellIfLocked(authRequest.getUsername());
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
                     .body("Incorrect username or password");
@@ -255,5 +259,16 @@ public class AuthController {
     public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordResetService.resetPassword(request);
         return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
+    }
+
+
+
+    // the last wrong password locked the account: the owner sees it next time they log in
+    private void tellIfLocked(String email) {
+        long seconds = loginAttempts.retryAfter(email, System.currentTimeMillis());
+        if (seconds <= 0 || !userService.existsByUsername(email)) return;
+        String minutes = String.valueOf(Math.max(1, (seconds + 59) / 60));
+        notificationService.notify(userService.findByUsername(email), NotificationType.ACCOUNT_LOCKED, null,
+                Map.of("minutes", minutes), "/user/settings");
     }
 }
