@@ -64,7 +64,11 @@ class UserDeletionServiceTest {
         assertEquals("ali@x.com", report.username());
         assertEquals(2L, report.deleted().get("accounts"));
         assertEquals(1L, report.deleted().get("users"));
+<<<<<<< HEAD
         assertEquals(14, report.deleted().size());
+=======
+        assertEquals(13, report.deleted().size());
+>>>>>>> dev
 
         verify(mongo).remove(user);
     }

@@ -2,6 +2,7 @@
 package com.mybudget.server.dto.auth;
 
 
+import com.mybudget.server.util.Emails;
 import jakarta.validation.constraints.NotBlank;
 
 public class AuthRequest {
@@ -21,7 +22,7 @@ public class AuthRequest {
     }
 
     public @NotBlank String getUsername() {
-        return username;
+        return Emails.normalize(username);
     }
 
     public @NotBlank String getPassword() {

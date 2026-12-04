@@ -65,3 +65,5 @@ uploads/
 .DS_Store
 Thumbs.db
 desktop.ini
+# patch files passed around in chat
+*.patch

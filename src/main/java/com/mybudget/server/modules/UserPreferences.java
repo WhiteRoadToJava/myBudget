@@ -14,4 +14,6 @@ public class UserPreferences {
     private String defaultAccountId;
     // how amounts are shown: CODE (1 250 SEK) or SYMBOL (1 250 kr); null = CODE
     private String amountDisplay;
+    // the projects feature: menu item and "Project" field in the forms; null = off
+    private Boolean projectsEnabled;
 }

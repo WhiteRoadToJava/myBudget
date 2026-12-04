@@ -70,6 +70,9 @@ public class AccountMapper {
         row.setCurrency(effect.currency());
         markCancelled(row, transfer.getCancelled(), transfer.getCancelledAt(), transfer.getCancelReason() );
         row.setNumber(transfer.getNumber());
+        row.setProjectId(transfer.getProjectId());
+        row.setPartnerId(transfer.getPartnerId());
+        row.setPartnerRole(transfer.getPartnerRole() == null ? null : transfer.getPartnerRole().name());
         return row;
     }
 
@@ -148,6 +151,11 @@ public class AccountMapper {
         row.setCurrency(currencyOf(incomse.getCurrency(), incomse.getAccount()));
         markCancelled(row, incomse.getCancelled(), incomse.getCancelledAt(), incomse.getCancelReason());
         row.setNumber(incomse.getNumber());
+        row.setProjectId(incomse.getProjectId());
+        row.setPartnerId(incomse.getPartnerId());
+        row.setClientId(incomse.getClientId());
+        row.setSettledAmount(incomse.getSettledAmount());
+        row.setSettledCurrency(incomse.getSettledCurrency());
         return row;
     }
     public Transaction mapExpenseToTransaction(Expense expense) {
@@ -179,6 +187,12 @@ public class AccountMapper {
         row.setCurrency(currencyOf(expense.getCurrency(), expense.getAccount()));
         markCancelled(row, expense.getCancelled(), expense.getCancelledAt() ,expense.getCancelReason());
         row.setNumber(expense.getNumber());
+        row.setProjectId(expense.getProjectId());
+        row.setPartnerId(expense.getPartnerId());
+        row.setItemId(expense.getItemId());
+        row.setQuantity(expense.getQuantity());
+        row.setCostAmount(expense.getCostAmount());
+
         return row;
     }
 
@@ -226,24 +240,13 @@ public class AccountMapper {
             image.put("url", "");
             image.put("filename", "");
         }
-        return new Transaction(
-                movement.getId(),
-                movement.getAmount(),
-                "Debt",
-                account,
-                null,
-                type,
-                when,
-                description,
-                image,
-                debt.getId(),
-                debt.getCurrency(),
-                false,
-                null,
-                null,
-                movement.getNumber(),
-                false
-        );
+        // the short constructor and setters: the full one changes each time Transaction gets a field
+        Transaction row = new Transaction(movement.getId(), movement.getAmount(), "Debt", account, null,
+                type, when, description, image);
+        row.setDebtId(debt.getId());
+        row.setCurrency(debt.getCurrency());
+        row.setNumber(movement.getNumber());
+        return row;
     }
 
 }

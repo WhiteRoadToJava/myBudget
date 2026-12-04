@@ -10,6 +10,9 @@ public final class Quotas {
     public static final int CATEGORIES = 100;
     public static final int SCHEDULES = 100;
     public static final int DEBTS = 200;
+    public static final int PROJECTS = 50;
+    // sale lines in one project
+    public static final int SALES = 5000;
 
     private Quotas() {
     }

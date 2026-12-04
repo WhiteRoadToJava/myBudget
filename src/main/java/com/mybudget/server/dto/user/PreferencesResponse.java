@@ -5,6 +5,7 @@ public record PreferencesResponse(
         String baseCurrency,
         String firstDayOfWeek,
         String defaultAccountId,
-        String amountDisplay
+        String amountDisplay,
+        boolean projectsEnabled
 ) {
 }

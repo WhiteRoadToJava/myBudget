@@ -37,4 +37,13 @@ public class Expense {
     private Account account;
     private Map<String, String> image;
     private String type= "expense";
+    // the project this row belongs to (ProjectService.linkFor); null = none
+    private String projectId;
+    // the partner paid this cost himself (it counts as his capital); null = none
+    private String partnerId;
+    // stock bought for an item of the project: how many units, and what they cost in the
+    // item's currency (the amount itself unless the money went out in another currency)
+    private String itemId;
+    private Double quantity;
+    private Double costAmount;
 }

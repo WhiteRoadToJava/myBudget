@@ -13,6 +13,7 @@ import com.mybudget.server.repositories.DebtMovementRepository;
 import com.mybudget.server.repositories.ExpenseRepository;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
+import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ public class ExpenseService {
     private final AccountService accountService;
     private final DebtMovementRepository debtMovementRepository;
     private final ReferenceNumbers referenceNumbers;
+    private final ProjectService projectService;
 
     @Transactional
     public ExpenseResponse addExpense(ExpenseRequest expenseRequest) {
@@ -43,6 +45,9 @@ public class ExpenseService {
         expense.setDescription(expenseRequest.getDescription());
 
         expense.setUser(currentUser);
+        expense.setProjectId(projectService.linkFor(expenseRequest.getProjectId(), null, currentUser));
+        expense.setPartnerId(projectService.partnerFor(expense.getProjectId(), expenseRequest.getPartnerId(), currentUser));
+
         expense.setImage(expenseRequest.getImage());
 
         String accountId = expenseRequest.getAccount().getId();
@@ -53,6 +58,11 @@ public class ExpenseService {
         expense.setAccount(account);
         String currency = AccountBalances.resolve(account, expenseRequest.getCurrency());
         expense.setCurrency(currency);
+        ProjectService.Purchase purchase = projectService.purchaseFor(expense.getProjectId(), expenseRequest.getItemId(),
+                expenseRequest.getQuantity(), expenseRequest.getCostAmount(), expenseRequest.getAmount(), currency, currentUser);
+        expense.setItemId(purchase.itemId());
+        expense.setQuantity(purchase.quantity());
+        expense.setCostAmount(purchase.costAmount());
         accountService.applyCashFlow(account, currency, CashFlow.OUT, expenseRequest.getAmount());
         expense.setNumber(referenceNumbers.next(expense.getUser()));
         Expense saved = expenseRepository.save(expense);
@@ -86,22 +96,27 @@ public class ExpenseService {
     }
 
     @Transactional
-    public ExpenseResponse updateExpense(String expenseId, ExpenseRequest expenseRequest) {
+    public ExpenseResponse updateExpense(String expenseId, ExpenseRequest request) {
         User currentUser = userUtils.getCurrentAuthenticatedUser();
         Expense expense = findOwnedExpense(expenseId, currentUser);
         ensureNotDebtMirror(expense.getId());
         Cancellation.ensureActive(expense.getCancelled(), "expense");
-        TransactionDates.ensureNtFuture(expenseRequest.getCreatedAt());
-        Account newAccount = findOwnedAccount(expenseRequest.getAccount(), currentUser);
+        TransactionDates.ensureNtFuture(request.getCreatedAt());
+        Account newAccount = findOwnedAccount(request.getAccount(), currentUser);
 
         // the old and the new place of the money: (account, currency)
         Account oldAccount = expense.getAccount();
         String oldCurrency = oldAccount == null ? null
                 : (expense.getCurrency() != null ? expense.getCurrency() : AccountBalances.primaryCurrency(oldAccount));
         double oldAmount = expense.getAmount();
-        double newAmount = expenseRequest.getAmount();
-        String newCurrency = AccountBalances.resolve(newAccount, expenseRequest.getCurrency());
+        double newAmount = request.getAmount();
+        String newCurrency = AccountBalances.resolve(newAccount, request.getCurrency());
+        String projectId = projectService.linkFor(request.getProjectId(), expense.getProjectId(), currentUser);
+        String partnerId = projectService.partnerFor(projectId, request.getPartnerId(), currentUser);
+        ProjectService.Purchase purchase = projectService.purchaseFor(projectId, request.getItemId(),
+                request.getQuantity(), request.getCostAmount(), newAmount, newCurrency, currentUser);
 
+        // undo the old record, then apply the new one (same account: both on the same object)
         // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
             Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
@@ -111,13 +126,18 @@ public class ExpenseService {
         try {
             expense.setAccount(newAccount);
             expense.setAmount(newAmount);
-            expense.setCategory(expenseRequest.getCategory());
-            expense.setImage(expenseRequest.getImage());
-            expense.setDescription(cleanDescription(expenseRequest.getDescription()));
-            if (expenseRequest.getCreatedAt() != null) {
-                expense.setCreatedAt(expenseRequest.getCreatedAt());
+            expense.setCategory(request.getCategory());
+            expense.setImage(request.getImage());
+            expense.setDescription(cleanDescription(request.getDescription()));
+            if (request.getCreatedAt() != null) {
+                expense.setCreatedAt(request.getCreatedAt());
             }
             expense.setCurrency(newCurrency);
+            expense.setProjectId(projectId);
+            expense.setPartnerId(partnerId);
+            expense.setItemId(purchase.itemId());
+            expense.setQuantity(purchase.quantity());
+            expense.setCostAmount(purchase.costAmount());
             return mapToExpenseResponse(expenseRepository.save(expense));
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
@@ -246,7 +266,12 @@ public class ExpenseService {
                 expense.getAccount(),
                 imageUrl,
                 expense.getDescription(),
-                currencyOf(expense)
+                currencyOf(expense),
+                expense.getProjectId(),
+                expense.getPartnerId(),
+                expense.getItemId(),
+                expense.getQuantity(),
+                expense.getCostAmount()
         );
     }
 

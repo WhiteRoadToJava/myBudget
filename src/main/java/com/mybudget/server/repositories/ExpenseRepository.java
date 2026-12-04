@@ -15,6 +15,9 @@ public interface ExpenseRepository extends MongoRepository<Expense, String> {
     void deleteAllByAccount(Account account);
     long countByUser(User user);
 
+    List<Expense> findAllByUserAndProjectId(User user, String projectId);
+    List<Expense> findAllByUserAndProjectIdIsNotNull(User user);
+
     List<Expense> findByUserAndCreatedAtBetween(User user, LocalDateTime date1, LocalDateTime date2);
 }
 

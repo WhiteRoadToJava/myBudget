@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${lang}" th:dir="${dir}">
+<head>
+    <meta charset="UTF-8"/>
+    <title th:text="${t.clientTitle}">Client statement</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 14mm 12mm 16mm 12mm;
+            @bottom-center {
+                content: counter(page) " / " counter(pages);
+                font-family: 'NotoSans';
+                font-size: 9pt;
+                color: #555;
+            }
+        }
+        body { font-family: 'Naskh', 'NotoSans'; font-size: 10pt; color: #1b1f2a; margin: 0; }
+        .num { font-family: 'NotoSans', 'Naskh'; direction: ltr; }
+        .head { width: 100%; border-bottom: 3px solid #3d3a8c; padding-bottom: 6pt; margin-bottom: 8pt; }
+        .head td { vertical-align: top; }
+        .title { font-size: 22pt; font-weight: 700; color: #3d3a8c; }
+        .printed { font-size: 8.5pt; color: #555; }
+        html[dir="rtl"] .end { text-align: left; }
+        html[dir="ltr"] .end { text-align: right; }
+        .info { width: 100%; margin-bottom: 10pt; }
+        .info td { padding: 2pt 4pt; }
+        .label { color: #555; width: 22%; }
+        .value { font-weight: 700; }
+        .partner { font-size: 14pt; font-weight: 700; }
+        .currency { font-size: 13pt; font-weight: 700; color: #3d3a8c; margin: 12pt 0 4pt 0; }
+        table.numbers { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
+        table.numbers td { padding: 5pt 4pt; border: 1px solid #d6d8e4; text-align: center; }
+        table.numbers .label { width: 25%; }
+        .due { color: #2a7a3c; font-weight: 700; }
+        .overpaid { color: #c42b2b; font-weight: 700; }
+        .rule { font-size: 8.5pt; color: #555; margin-bottom: 6pt; }
+        table.rows { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+        table.rows thead { display: table-header-group; }
+        table.rows th { background: #3d3a8c; color: #fff; padding: 5pt 4pt; font-size: 9.5pt; }
+        table.rows td { padding: 5pt 4pt; border-bottom: 1px solid #d6d8e4; vertical-align: top; }
+        table.rows tr { page-break-inside: avoid; }
+        table.rows tbody tr:nth-child(even) td { background: #eceaf6; }
+        .in { color: #2a3c9c; }
+        .out { color: #c42b2b; }
+        .center { text-align: center; }
+        .empty { color: #555; text-align: center; padding: 8pt; }
+
+        h2 { font-size: 13pt; color: #3d3a8c; margin: 14pt 0 4pt 0; }
+        table.grid { width: 100%; border-collapse: collapse; margin-bottom: 6pt; -fs-table-paginate: paginate; }
+        table.grid thead { display: table-header-group; }
+        table.grid th { background: #3d3a8c; color: #fff; padding: 4pt; font-size: 9pt; }
+        table.grid td { padding: 4pt; border-bottom: 1px solid #d6d8e4; text-align: center; }
+        table.grid tr { page-break-inside: avoid; }
+        table.grid tbody tr:nth-child(even) td { background: #eceaf6; }
+        .name { font-weight: 700; }
+        .small { font-size: 8.5pt; color: #555; }
+    </style>
+</head>
+<body>
+<table class="head">
+    <tr>
+        <td><div class="title" th:text="${t.clientTitle}">Client statement</div></td>
+        <td class="end printed"><span th:text="${t.printed}">Printed</span> <span class="num" th:text="${printed}">01/12/2026</span></td>
+    </tr>
+</table>
+
+<table class="info">
+    <tr><td class="label" th:text="${t.client}">Client</td><td class="partner" th:text="${client}">Ali</td></tr>
+    <tr><td class="label" th:text="${t.project}">Project</td><td class="value" th:text="${project}">Excavator</td></tr>
+    <tr th:if="${!#strings.isEmpty(phone)}"><td class="label" th:text="${t.phone}">Phone</td><td class="value num" th:text="${phone}">070</td></tr>
+</table>
+
+<div th:each="s : ${sections}">
+    <div class="currency"><span th:text="${t.currency}">Currency</span>: <span class="num" th:text="${s.currency}">SEK</span></div>
+    <table class="numbers">
+        <tr>
+            <td class="label" th:text="${t.sold}">Bought</td>
+            <td class="label" th:text="${t.paid}">Paid</td>
+            <td class="label" th:text="${s.ahead} ? ${t.paidAhead} : ${t.due}">Still owes</td>
+        </tr>
+        <tr>
+            <td class="num" th:text="${s.sold}">6,300.00</td>
+            <td class="num" th:text="${s.paid}">4,500.00</td>
+            <td class="num" th:classappend="${s.ahead} ? 'due' : 'overpaid'" th:text="${s.due}">1,800.00</td>
+        </tr>
+    </table>
+    <div class="rule" th:text="${t.clientRule}">Still owes = bought − paid</div>
+
+    <table class="rows">
+        <thead>
+        <tr>
+            <th th:text="${t.date}">Date</th>
+            <th th:text="${t.operation}">Operation</th>
+            <th th:text="${t.description}">Description</th>
+            <th th:text="${t.amount}">Amount</th>
+            <th th:text="${t.balance}">Balance</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${#lists.isEmpty(s.rows)}"><td colspan="5" class="empty" th:text="${t.noLines}">No lines</td></tr>
+        <tr th:each="r : ${s.rows}">
+            <td class="num center" th:text="${r.date}">20/11/2026</td>
+            <td th:text="${r.operation}">Sale</td>
+            <td th:text="${r.description}"></td>
+            <td class="num center" th:classappend="${r.sale} ? 'out' : 'in'" th:text="${r.amount}">4,500.00</td>
+            <td class="num center" th:text="${r.balance}">4,500.00</td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>
