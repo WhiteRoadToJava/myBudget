@@ -1,5 +1,6 @@
 package com.mybudget.server.dto.auth;
 
+import com.mybudget.server.util.Emails;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
@@ -9,4 +10,9 @@ public class EmailRequest {
     private String username;
 
     private String language;
+
+
+    public String getUsername(){
+        return Emails.normalize(username);
+    }
 }

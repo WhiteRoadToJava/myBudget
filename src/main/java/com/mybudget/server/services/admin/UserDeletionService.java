@@ -74,6 +74,7 @@ public class UserDeletionService {
         deleted.put("projectSales", remove(byUser, ProjectSale.class));
         deleted.put("totalBalance", remove(new Query(Criteria.where("user").is(user.getId())), TotalBalance.class));
         deleted.put("paymentRequests", remove(new Query(Criteria.where("userId").is(user.getId())), PaymentRequest.class));
+        deleted.put("notifications", remove(new Query(Criteria.where("userId").is(user.getId())), Notification.class));
         deleted.put("verificationTokens", remove(new Query(Criteria.where("username").is(user.getUsername())), VerificationToken.class));
         mongoTemplate.remove(user);
         deleted.put("users", 1L);
