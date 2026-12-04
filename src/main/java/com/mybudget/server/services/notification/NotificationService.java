@@ -18,8 +18,8 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -44,14 +44,13 @@ public class NotificationService {
     public void notify(User user, NotificationType type, String subject, Map<String, String> params, String link) {
         if (user == null || user.getId() == null) return;
         try {
-            LocalDateTime now = LocalDateTime.now(ZoneId.of(zone));
             Notification n = new Notification();
             n.setUserId(user.getId());
             n.setType(type);
             n.setParams(params == null ? Map.of() : params);
             n.setLink(link);
-            n.setKey(Reminders.key(user.getId(), type, subject, now.toLocalDate()));
-            n.setCreatedAt(now);
+            n.setKey(Reminders.key(user.getId(), type, subject, today()));
+            n.setCreatedAt(Instant.now());
             notificationRepository.insert(n);
         } catch (DuplicateKeyException e) {
             // already told today

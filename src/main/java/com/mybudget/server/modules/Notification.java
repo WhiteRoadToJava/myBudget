@@ -7,7 +7,7 @@ import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -28,5 +28,5 @@ public class Notification {
     private String link;
     private String key;
     private boolean read;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }
