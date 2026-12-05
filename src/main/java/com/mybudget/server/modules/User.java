@@ -57,6 +57,7 @@ public class User {
     @JsonIgnore
     private Instant passwordCreatedAt;
     private UserPreferences preferences;
+    private UserLimits limits;
 
     public User() {
     }

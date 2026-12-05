@@ -54,7 +54,8 @@ public class CategoryService {
             throw new IllegalArgumentException("The category name is required");
         }
         categoriesOf(user); // the ready-made ones first, so the new one comes after them
-        Quotas.checkRoom("categories", categoryRepository.countByUser(user), Quotas.CATEGORIES);        Category category = new Category();
+        Quotas.check(user, "categories", categoryRepository.countByUser(user));
+        Category category = new Category();
         // the key is the id, so it is known before saving
         String id = new ObjectId().toHexString();
         category.setId(id);

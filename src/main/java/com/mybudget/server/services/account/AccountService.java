@@ -47,7 +47,7 @@ public class AccountService {
         if (findAccountByNameAndUser(accountRequest.getName(), currentUser)) {
             throw new ResourceNotFoundException("Account already exists");
         }
-        Quotas.checkRoom("accounts", accountRepository.countByUser(currentUser), Quotas.ACCOUNTS);
+        Quotas.check(currentUser, "accounts", accountRepository.countByUser(currentUser));
         Date createdAt = new Date();
         double openingBalance = accountRequest.getBalance() != null ? accountRequest.getBalance() : 0.0;
         // only a currency of the app's list (the admin's) can be chosen

@@ -16,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 // Runs after the JWT filter, on the signed-in user's writes under /api/user/**:
 // - at most WriteLimits.PER_MINUTE / PER_DAY writes per user (429 RATE_LIMITED);
@@ -28,6 +29,13 @@ public class UserWriteLimitFilter extends OncePerRequestFilter {
     private static final Set<String> WRITES = Set.of("POST", "PUT", "PATCH", "DELETE");
 
     private final WriteLimits limits = new WriteLimits();
+
+    // the user's writes a day (by username)
+    private final ToIntFunction<String> perDay;
+
+    public UserWriteLimitFilter(ToIntFunction<String> perDay) {
+        this.perDay = perDay;
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -45,8 +53,7 @@ public class UserWriteLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        long retryAfter = limits.tryWrite(auth.getName(), System.currentTimeMillis());
-        if (retryAfter > 0) {
+        long retryAfter = limits.tryWrite(auth.getName(), System.currentTimeMillis(), perDay.applyAsInt(auth.getName()));        if (retryAfter > 0) {
             response.setHeader("Retry-After", String.valueOf(retryAfter));
             refuse(response, HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED");
             return;

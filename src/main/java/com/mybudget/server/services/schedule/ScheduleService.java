@@ -58,7 +58,7 @@ public class ScheduleService {
 
     public ScheduleResponse executeSchedule(ScheduleRequest request) {
         User currentUser = userUtils.getCurrentAuthenticatedUser();
-        Quotas.checkRoom("schedules", scheduleRepository.countByUser(currentUser), Quotas.SCHEDULES);
+        Quotas.check(currentUser, "schedules", scheduleRepository.countByUser(currentUser));
         // reject an invalid schedule now, instead of letting it fail silently at 08:00
         validateNewSchedule(request);
         boolean isTransfer = request.getTransactionTypes().contains(TransactionType.TRANSFER);

@@ -1,6 +1,7 @@
 package com.mybudget.server.config;
 
 import com.mybudget.server.filter.RelateLimitFilter;
+import com.mybudget.server.services.admin.UserWriteQuota;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,9 +28,11 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final UserWriteQuota userWriteQuota;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, UserWriteQuota userWriteQuota) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.userWriteQuota = userWriteQuota;
     }
     // add jwt filter before standard filter
     // create AuthenticationManager which is the "boss" of the authentication process
@@ -59,7 +62,7 @@ public class SecurityConfig {
                 .addFilterBefore(new RelateLimitFilter(), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 // after the JWT filter, so the signed-in user is known
-                .addFilterAfter(new UserWriteLimitFilter(), UsernamePasswordAuthenticationFilter.class);
+                .addFilterAfter(new UserWriteLimitFilter(userWriteQuota::perDay), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
