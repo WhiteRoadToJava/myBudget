@@ -65,8 +65,7 @@ public class ProjectService {
 
     public ProjectResponse create(ProjectRequest request) {
         User user = userUtils.getCurrentAuthenticatedUser();
-        Quotas.checkRoom("projects", projectRepository.countByUser(user), Quotas.PROJECTS);
-        Project project = new Project();
+        Quotas.check(user, "projects", projectRepository.countByUser(user));        Project project = new Project();
         project.setUser(user);
         project.setStatus(ProjectStatus.ACTIVE);
         fill(project, request);

@@ -18,7 +18,12 @@ public class WriteLimits {
     private final ConcurrentHashMap<String, AtomicInteger> perDay = new ConcurrentHashMap<>();
     private volatile LocalDate today = null;
 
-    public long tryWrite(String user,  long nowMs){
+    public long tryWrite(String user, long nowMs) {
+        return tryWrite(user, nowMs, PER_DAY);
+    }
+
+    // dayLimit: this user's writes a day (an admin can give a user another limit)
+    public long tryWrite(String user, long nowMs, int dayLimit) {
         LocalDate day = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC).toLocalDate();
         if (!day.equals(today)){
             today = day;
