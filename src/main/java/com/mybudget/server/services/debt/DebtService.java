@@ -52,7 +52,7 @@ public class DebtService {
     public DebtResponse createDebt(DebtRequest request) {
         User user = userUtils.getCurrentAuthenticatedUser();
         validateDebtRequest(request);
-        Quotas.checkRoom("debts", debtRepository.countByUser(user), Quotas.DEBTS);
+        Quotas.check(user, "debts", debtRepository.countByUser(user));
         request.setCurrency(currencyCatalog.requireEnabled(request.getCurrency()));
         Debt debt = new Debt();
         debt.setUser(user);

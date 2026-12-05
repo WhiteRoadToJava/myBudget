@@ -3,10 +3,12 @@ package com.mybudget.server.services.admin;
 import com.mybudget.server.dto.admin.UserUsage;
 import com.mybudget.server.modules.User;
 import com.mybudget.server.repositories.*;
+import com.mybudget.server.util.Quotas;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -46,7 +48,12 @@ public class AdminUsageService {
                 accountRepository.countByUser(user),
                 categoryRepository.countByUser(user),
                 scheduleRepository.countByUser(user),
-                debtRepository.countByUser(user),
-                transactions);
+                        debtRepository.countByUser(user),
+                        transactions)
+                .withLimits(Map.of(
+                        "accounts", Quotas.max(user, "accounts"),
+                        "categories", Quotas.max(user, "categories"),
+                        "schedules", Quotas.max(user, "schedules"),
+                        "debts", Quotas.max(user, "debts")));
     }
 }

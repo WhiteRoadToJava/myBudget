@@ -30,6 +30,19 @@ class WriteLimitsTest {
     }
 
     @Test
+    void aUserCanHaveAnotherDayLimit() {
+        WriteLimits limits = new WriteLimits();
+        long t = NOW;
+        for (int i = 0; i < 5; i++) {
+            assertEquals(0, limits.tryWrite("ali@x.com", t, 5));
+            t += 3_000;
+        }
+        assertTrue(limits.tryWrite("ali@x.com", t, 5) > 0, "the 6th write waits with a limit of 5");
+        // a higher limit (an admin raised it) lets the next ones through the same day
+        assertEquals(0, limits.tryWrite("ali@x.com", t, 2000));
+    }
+
+    @Test
     void theDayHasItsOwnLimit() {
         WriteLimits limits = new WriteLimits();
         long t = NOW;
