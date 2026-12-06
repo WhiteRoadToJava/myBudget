@@ -29,6 +29,7 @@ import com.mybudget.server.util.Quotas;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +37,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -54,6 +56,10 @@ public class ScheduleService {
     private final DebtService debtService;
     private final SubscriptionService subscriptionService;
     private final NotificationService notificationService;
+
+    // the schedules run by the app's day (the same zone as the subscription and the reminders)
+    @Value("${app.subscription.zone:Asia/Damascus}")
+    private String zone;
 
 
     public ScheduleResponse executeSchedule(ScheduleRequest request) {
@@ -92,6 +98,7 @@ public class ScheduleService {
                 .scheduleIntervals(request.getScheduleIntervals())
                 .amountSend(request.getAmountSend())
                 .nextExecutionDate(request.getNextExecutionDate())
+                .anchorDay(ScheduleDates.anchorOf(request.getNextExecutionDate()))
                 .isActive(true)
                 .user(currentUser)
                 .build();
@@ -121,7 +128,8 @@ public class ScheduleService {
         if (request.getDescription() != null) {
             schedule.setDescription(request.getDescription());
         }
-        if (request.getCategory() != null && !request.getCategory().isBlank()) {
+        // a debt payment keeps its category "Debt"
+        if (hasText(request.getCategory()) && !schedule.getTransactionTypes().contains(TransactionType.DEBT_PAYMENT)) {
             schedule.setCategory(request.getCategory());
         }
         if (request.getScheduleIntervalSet() != null) {
@@ -130,15 +138,21 @@ public class ScheduleService {
         if (request.getAmountSend() != null) {
             schedule.setAmountSend(request.getAmountSend());
         }
+        if (changesAccounts(request)) {
+            applyAccounts(schedule, request, currentUser);
+        }
         if (isTransfer(schedule)) {
-            // the edit form sends 0 when the rate is unknown: keep the stored one then
-            BigDecimal rate = isPositive(request.getExChangeRate())
-                    ? request.getExChangeRate()
-                    : schedule.getExChangeRate();
+            // one currency on both sides: rate 1; otherwise the new rate, or the stored one
+            // when the form sends none (0)
+            BigDecimal rate = Objects.equals(schedule.getSourceCurrency(), schedule.getDestinationCurrency())
+                    ? BigDecimal.ONE
+                    : isPositive(request.getExChangeRate()) ? request.getExChangeRate() : schedule.getExChangeRate();
             applyTransferAmounts(schedule, rate);
         }
         if (request.getNextExecutionDate() != null) {
             schedule.setNextExecutionDate(request.getNextExecutionDate());
+            // a new date is a new day of the month to keep
+            schedule.setAnchorDay(ScheduleDates.anchorOf(request.getNextExecutionDate()));
         }
         if (request.getActive() != null) {
             schedule.setActive(request.getActive());
@@ -148,9 +162,77 @@ public class ScheduleService {
     }
 
 
-    @Scheduled(cron = "${app.schedule.cron:0 0 8 * * *}")
+    private boolean changesAccounts(ScheduleUpdateRequest request) {
+        return hasText(request.getSourceAccountId()) || hasText(request.getSourceCurrency())
+                || hasText(request.getDestinationAccountId()) || hasText(request.getDestinationCurrency());
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    // Another account or currency for an existing schedule, checked like a new schedule.
+    // What the request leaves out stays: the same account keeps its currency.
+    private void applyAccounts(Schedule schedule, ScheduleUpdateRequest request, User user) {
+        Account source = hasText(request.getSourceAccountId())
+                ? findOwnedAccount(request.getSourceAccountId(), user)
+                : schedule.getSourceAccount();
+        if (source == null) {
+            throw new ResourceNotFoundException("Account not found");
+        }
+
+        if (schedule.getTransactionTypes().contains(TransactionType.DEBT_PAYMENT)) {
+            // the debt decides the currency; the account must have it
+            String currency = debtService.checkScheduledPayment(schedule.getDebtId(), source.getId(), user);
+            setBothSides(schedule, source, currency, source, currency);
+            return;
+        }
+
+        boolean sameSource = schedule.getSourceAccount() != null
+                && schedule.getSourceAccount().getId().equals(source.getId());
+        String sourceCurrency = AccountBalances.resolve(source,
+                hasText(request.getSourceCurrency()) ? request.getSourceCurrency()
+                        : sameSource ? schedule.getSourceCurrency() : null);
+
+        if (!isTransfer(schedule)) {
+            setBothSides(schedule, source, sourceCurrency, source, sourceCurrency);
+            return;
+        }
+
+        Account destination = hasText(request.getDestinationAccountId())
+                ? findOwnedAccount(request.getDestinationAccountId(), user)
+                : schedule.getDestinationAccount();
+        if (destination == null) {
+            throw new ResourceNotFoundException("Account not found");
+        }
+        boolean sameDestination = schedule.getDestinationAccount() != null
+                && schedule.getDestinationAccount().getId().equals(destination.getId());
+        String destinationCurrency = AccountBalances.resolve(destination,
+                hasText(request.getDestinationCurrency()) ? request.getDestinationCurrency()
+                        : sameDestination ? schedule.getDestinationCurrency() : null);
+        // the same account is fine in two currencies (an exchange), not twice the same pocket
+        if (destination.getId().equals(source.getId()) && destinationCurrency.equals(sourceCurrency)) {
+            throw new IllegalArgumentException("A transfer needs two different accounts or two different currencies");
+        }
+        setBothSides(schedule, source, sourceCurrency, destination, destinationCurrency);
+    }
+
+    private void setBothSides(Schedule schedule, Account source, String sourceCurrency,
+                              Account destination, String destinationCurrency) {
+        schedule.setSourceAccount(source);
+        schedule.setSourceCurrency(sourceCurrency);
+        schedule.setDestinationAccount(destination);
+        schedule.setDestinationCurrency(destinationCurrency);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(ZoneId.of(zone));
+    }
+
+
+    @Scheduled(cron = "${app.schedule.cron:0 0 8 * * *}", zone = "${app.subscription.zone:Asia/Damascus}")
     private void runDailySchedules() {
-        LocalDateTime endOfDay = LocalDate.now().atTime(23, 59, 59);
+        LocalDateTime endOfDay = today().atTime(23, 59, 59);
 
         // everything due today or earlier: a date stored at exactly 00:00 is included,
         // and a day the server missed is picked up on the next run
@@ -238,16 +320,12 @@ public class ScheduleService {
         scheduleRepository.save(schedule);
     }
 
+    // the next date after today: a schedule that missed days (the server was off) is not run
+    // once for every missed day, it goes on from its next date in the future
     private void updateNextExecutionDate(Schedule schedule) {
         ScheduleInterval interval = schedule.getScheduleIntervals().iterator().next();
-
-        LocalDateTime next = switch (interval) {
-            case DAILY -> schedule.getNextExecutionDate().plusDays(1);
-            case WEEKLY -> schedule.getNextExecutionDate().plusWeeks(1);
-            case MONTHLY -> schedule.getNextExecutionDate().plusMonths(1);
-            case YEARLY -> schedule.getNextExecutionDate().plusYears(1);
-        };
-        schedule.setNextExecutionDate(next);
+        schedule.setNextExecutionDate(ScheduleDates.nextAfter(
+                schedule.getNextExecutionDate(), interval, schedule.getAnchorDay(), today()));
         scheduleRepository.save(schedule);
     }
 
