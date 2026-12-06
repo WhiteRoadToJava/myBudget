@@ -1,6 +1,7 @@
 package com.mybudget.server.config;
 
 import com.mybudget.server.modules.IdempotencyRecord;
+import com.mybudget.server.modules.PushSubscription;
 import com.mybudget.server.modules.Notification;
 import com.mybudget.server.modules.User;
 import com.mybudget.server.modules.VerificationToken;
@@ -38,6 +39,9 @@ public class MongoIndexInitializer {
         // the answers to the offline queue's requests: kept 30 days, the user's are deleted with them
         ensure(IdempotencyRecord.class, new Index().on("createdAt", Sort.Direction.ASC).expire(30, java.util.concurrent.TimeUnit.DAYS));
         ensure(IdempotencyRecord.class, new Index().on("username", Sort.Direction.ASC));
+        // the devices that get notifications on the phone: one per endpoint, found by user
+        ensure(PushSubscription.class, new Index().on("endpoint", Sort.Direction.ASC).unique());
+        ensure(PushSubscription.class, new Index().on("userId", Sort.Direction.ASC));
     }
 
     private void ensure(Class<?> type, Index index){

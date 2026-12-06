@@ -33,6 +33,7 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final MongoTemplate mongoTemplate;
     private final UserUtils userUtils;
+    private final PushService pushService;
 
     @Value("${app.subscription.zone:Asia/Damascus}")
     private String zone;
@@ -52,6 +53,8 @@ public class NotificationService {
             n.setKey(Reminders.key(user.getId(), type, subject, today()));
             n.setCreatedAt(Instant.now());
             notificationRepository.insert(n);
+            // and on the phone, for the devices that turned it on (in the background)
+            pushService.send(user, n);
         } catch (DuplicateKeyException e) {
             // already told today
         } catch (Exception e) {
