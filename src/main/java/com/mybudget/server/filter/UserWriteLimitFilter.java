@@ -53,7 +53,8 @@ public class UserWriteLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        long retryAfter = limits.tryWrite(auth.getName(), System.currentTimeMillis(), perDay.applyAsInt(auth.getName()));        if (retryAfter > 0) {
+        long retryAfter = limits.tryWrite(auth.getName(), System.currentTimeMillis(), perDay.applyAsInt(auth.getName()));
+        if (retryAfter > 0) {
             response.setHeader("Retry-After", String.valueOf(retryAfter));
             refuse(response, HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED");
             return;

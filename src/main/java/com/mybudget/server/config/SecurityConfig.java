@@ -18,7 +18,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import com.mybudget.server.filter.IdempotencyFilter;
 import com.mybudget.server.filter.UserWriteLimitFilter;
+import com.mybudget.server.services.IdempotencyStore;
 import com.mybudget.server.filter.JwtAuthenticationFilter;
 
 import java.util.List;
@@ -29,10 +31,13 @@ import java.util.List;
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final UserWriteQuota userWriteQuota;
+    private final IdempotencyStore idempotencyStore;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, UserWriteQuota userWriteQuota) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, UserWriteQuota userWriteQuota,
+                          IdempotencyStore idempotencyStore) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.userWriteQuota = userWriteQuota;
+        this.idempotencyStore = idempotencyStore;
     }
     // add jwt filter before standard filter
     // create AuthenticationManager which is the "boss" of the authentication process
@@ -62,7 +67,9 @@ public class SecurityConfig {
                 .addFilterBefore(new RelateLimitFilter(), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 // after the JWT filter, so the signed-in user is known
-                .addFilterAfter(new UserWriteLimitFilter(userWriteQuota::perDay), UsernamePasswordAuthenticationFilter.class);
+                .addFilterAfter(new UserWriteLimitFilter(userWriteQuota::perDay), UsernamePasswordAuthenticationFilter.class)
+                // after the write limits: a request sent again from the offline queue is answered once
+                .addFilterAfter(new IdempotencyFilter(idempotencyStore), UserWriteLimitFilter.class);
         return http.build();
     }
 
