@@ -32,7 +32,7 @@ public class WriteLimits {
         }
 
         AtomicInteger count = perDay.computeIfAbsent(user + "|" + day, k -> new AtomicInteger());
-        if (count.get() >= PER_DAY){
+        if (count.get() >= dayLimit) {
             long secondsLeft = SECONDS_IN_DAY - (nowMs / 1000) % SECONDS_IN_DAY;
             return Math.max(1, secondsLeft);
         }
