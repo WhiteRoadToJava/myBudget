@@ -44,6 +44,8 @@ public class Schedule {
     private BigDecimal amountReceived;
     private String debtId;
     private LocalDateTime nextExecutionDate ;
+    // the day of the month to keep (monthly and yearly); null for old schedules = the current day
+    private Integer anchorDay;
     private boolean isActive;
     @CreatedDate
     private LocalDateTime createdAt;
