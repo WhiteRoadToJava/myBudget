@@ -1,46 +1,83 @@
 package com.mybudget.server.services;
 
+import com.mybudget.server.exeptions.NotAnImageException;
+import com.mybudget.server.exeptions.ResourceNotFoundException;
+import com.mybudget.server.modules.Expense;
+import com.mybudget.server.modules.Incomse;
+import com.mybudget.server.modules.Transfer;
+import com.mybudget.server.modules.User;
+import com.mybudget.server.util.images.ImageFiles;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class UploadServer {
+
+    private static final List<Class<?>> WITH_IMAGES = List.of(Incomse.class, Expense.class, Transfer.class);
+
+    private final MongoTemplate mongoTemplate;
 
     @Value("${upload.dir}")
     private String uploadDir;
 
-    @Value("${server.address:localhost}")
-    private String serverAddress;
-
-    @Value("${server.port:8080}")
-    private String serverPort;
-
     @Value("${imageUploadedUrl}")
     private String imageUploadedUrl;
 
-    public Map<String, String> uploadimage(MultipartFile requestedFile) throws IOException {
-        String filenme = UUID.randomUUID() + "_" + StringUtils.cleanPath((requestedFile.getOriginalFilename()));
-        Path targetPath = Paths.get(uploadDir).resolve(filenme);
-        Files.createDirectories(targetPath.getParent());
-        Files.copy(requestedFile.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+    public Map<String, String> uploadImage(MultipartFile requestedFile, User user) throws IOException {
+        String extension;
+        try (InputStream in = requestedFile.getInputStream()) {
+            extension = ImageFiles.extensionOf(in.readNBytes(16));
+        }
+        if (extension == null) throw new NotAnImageException();
 
-        String fullUrl = imageUploadedUrl + "/user/images/" + filenme;
+        String filename = ImageFiles.nameFor(user.getId(), UUID.randomUUID().toString(), extension);
+        Path folder = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path target = folder.resolve(filename);
+        try (InputStream in = requestedFile.getInputStream()) {
+            Files.createDirectories(folder);
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            // usually the folder is missing or not writable by the server's user (see the Dockerfile)
+            log.error("Could not save an image in {}: {}", folder, e.toString());
+            throw e;
+        }
+        return Map.of("filename", filename, "url", imageUploadedUrl + "/user/images/" + filename);
+    }
 
-        Map<String, String> response = new HashMap<>();
-        response.put("filename", filenme);
-        response.put("url", fullUrl);
-        return response;
+    // the user's image file; not found for a missing file or someone else's
+    public Path imageOf(String filename, User user) {
+        Path file = ImageFiles.inside(Paths.get(uploadDir), filename);
+        if (file == null || !Files.isRegularFile(file) || !owns(user, filename)) {
+            throw new ResourceNotFoundException("Image not found");
+        }
+        return file;
+    }
+
+    private boolean owns(User user, String filename) {
+        if (ImageFiles.namedFor(filename, user.getId())) return true;
+        // an older file: its name says nothing, so look for one of the user's rows that holds it
+        Query query = new Query(Criteria.where("user").is(user).and("image.filename").is(filename));
+        for (Class<?> type : WITH_IMAGES) {
+            if (mongoTemplate.exists(query, type)) return true;
+        }
+        return false;
     }
 }

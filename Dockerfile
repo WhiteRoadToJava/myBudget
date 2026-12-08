@@ -12,7 +12,13 @@ WORKDIR /app
 
 COPY --from=build /app/target/*.jar app.jar
 
-RUN addgroup -S spring && adduser -S spring -G spring
+# a fixed id (1001), so a host folder or volume can be given to it: chown -R 1001:1001 <folder>
+RUN addgroup -S -g 1001 spring && adduser -S -u 1001 -G spring spring \
+    && mkdir -p /app/uploads && chown spring:spring /app/uploads
+# receipt images; mount a persistent volume here, or every new deploy starts without them
+ENV UPLOAD_DIR=/app/uploads
+ENV LANG=C.UTF-8
+VOLUME /app/uploads
 USER spring
 
 EXPOSE 8080
