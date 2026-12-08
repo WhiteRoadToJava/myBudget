@@ -69,6 +69,7 @@ public class UserDeletionService {
         deleted.put("transfers", remove(byUser, Transfer.class));
         deleted.put("incomes", remove(byUser, Incomse.class));
         deleted.put("expenses", remove(byUser, Expense.class));
+        deleted.put("imports", remove(byUser, ImportBatch.class));
         deleted.put("accounts", remove(byUser, Account.class));
         deleted.put("projects", remove(byUser, Project.class));
         deleted.put("projectSales", remove(byUser, ProjectSale.class));

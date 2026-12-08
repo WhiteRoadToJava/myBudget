@@ -25,6 +25,9 @@ import java.util.function.ToIntFunction;
 public class UserWriteLimitFilter extends OncePerRequestFilter {
 
     public static final int MAX_JSON_BYTES = 32 * 1024;
+    // a file import sends up to ImportRules.MAX_ROWS rows in one request
+    public static final int MAX_IMPORT_JSON_BYTES = 1024 * 1024;
+    public static final String IMPORT_PATH = "/api/user/import";
 
     private static final Set<String> WRITES = Set.of("POST", "PUT", "PATCH", "DELETE");
 
@@ -62,12 +65,13 @@ public class UserWriteLimitFilter extends OncePerRequestFilter {
 
         String type = request.getContentType();
         if (type == null || !type.toLowerCase().startsWith("multipart/")) {
-            if (request.getContentLengthLong() > MAX_JSON_BYTES) {
+            int max = request.getServletPath().startsWith(IMPORT_PATH) ? MAX_IMPORT_JSON_BYTES : MAX_JSON_BYTES;
+            if (request.getContentLengthLong() > max) {
                 refuse(response, HttpStatus.PAYLOAD_TOO_LARGE, "TOO_LARGE");
                 return;
             }
             // also a body sent without a length (chunked) stops at the limit
-            request = new LimitedBodyRequest(request, MAX_JSON_BYTES);
+            request = new LimitedBodyRequest(request, max);
         }
         filterChain.doFilter(request, response);
     }
