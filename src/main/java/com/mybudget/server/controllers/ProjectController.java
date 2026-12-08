@@ -70,6 +70,12 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.updateClients(id, clients));
     }
 
+    // the app opened WhatsApp with a reminder for this client: remember when
+    @PostMapping("/{id}/clients/{clientId}/reminded")
+    public ResponseEntity<ProjectResponse> reminded(@PathVariable String id, @PathVariable String clientId) {
+        return ResponseEntity.ok(projectService.markReminded(id, clientId));
+    }
+
     // the whole items list; an item with sales or purchases cannot be removed (409)
     @PutMapping("/{id}/items")
     public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,

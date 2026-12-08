@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
+
 // One client in PUT /projects/{id}/clients; no id = a new client
 @Getter
 @Setter
@@ -14,4 +16,6 @@ public class ClientRequest {
     private String name;
     private String phone;
     private String notes;
+    // optional: when he should pay; null = no date
+    private LocalDate dueDate;
 }

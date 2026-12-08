@@ -1,6 +1,7 @@
 package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.ClientRequest;
+import com.mybudget.server.dto.project.ClientBalance;
 import com.mybudget.server.dto.project.ItemRequest;
 import com.mybudget.server.dto.project.ItemStock;
 import com.mybudget.server.dto.project.PartnerRequest;
@@ -177,8 +178,32 @@ public class ProjectService {
                 throw new ConflictException("A client with sales or payments cannot be removed");
             }
         }
+        // the app does not send remindedAt: keep it from the saved list
+        Map<String, ProjectClient> before = project.getClients() == null ? Map.of()
+                : project.getClients().stream().collect(Collectors.toMap(ProjectClient::getId, c -> c, (a, b) -> a));
+        clients.forEach(c -> {
+            ProjectClient old = before.get(c.getId());
+            if (old != null) c.setRemindedAt(old.getRemindedAt());
+        });
         project.setClients(clients);
         return toResponse(projectRepository.save(project), linked);
+    }
+
+    // the user sent the client a reminder (the app opened WhatsApp with it)
+    public ProjectResponse markReminded(String id, String clientId) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        ProjectClient client = project.getClients() == null ? null : project.getClients().stream()
+                .filter(c -> c.getId().equals(clientId)).findFirst().orElse(null);
+        if (client == null) throw new ResourceNotFoundException("Client not found");
+        client.setRemindedAt(java.time.LocalDateTime.now());
+        return toResponse(projectRepository.save(project), linkedTo(id, user));
+    }
+
+    // what each client of a project owes, for the daily reminders (no signed-in user there)
+    public List<ClientBalance> clientBalances(Project project) {
+        Linked linked = linkedTo(project.getId(), project.getUser());
+        return ClientBalances.of(project.getClients(), linked.sold, linked.paid);
     }
 
     // the whole items list at once; an item used by a sale line or a purchase cannot be removed
