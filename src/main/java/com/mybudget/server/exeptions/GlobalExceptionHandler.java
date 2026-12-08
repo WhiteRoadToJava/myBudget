@@ -36,6 +36,13 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.UNAUTHORIZED);
     }
 
+    // a file import with rows that can not be saved: nothing was saved
+    @ExceptionHandler(ImportRejectedException.class)
+    public ResponseEntity<Map<String, Object>> handleImportRejected(ImportRejectedException ex) {
+        HttpStatus status = ex.getErrors().isEmpty() ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(Map.of("code", ex.getCode(), "errors", ex.getErrors()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<String> handleGenral(Exception ex) {
         log.error("Unhandled exception", ex);

@@ -44,4 +44,6 @@ public class Incomse {
     private Double settledAmount;
     private String settledCurrency;
     private Map<String, String> image;
+    // the file import that added this row (ImportService); null = typed in the app
+    private String importId;
 }
