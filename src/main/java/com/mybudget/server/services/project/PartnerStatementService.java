@@ -7,6 +7,7 @@ import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.User;
 import com.mybudget.server.repositories.ExpenseRepository;
 import com.mybudget.server.repositories.IncomseRepository;
+import com.mybudget.server.repositories.ProjectSettlementRepository;
 import com.mybudget.server.repositories.TransferRepository;
 import com.mybudget.server.services.statement.StatementService;
 import com.mybudget.server.util.UserUtils;
@@ -44,6 +45,7 @@ public class PartnerStatementService {
     private final IncomseRepository incomseRepository;
     private final ExpenseRepository expenseRepository;
     private final TransferRepository transferRepository;
+    private final ProjectSettlementRepository settlementRepository;
     private final StatementService statementService;
     private final TemplateEngine templateEngine;
     private final UserUtils userUtils;
@@ -58,7 +60,9 @@ public class PartnerStatementService {
         List<PartnerStatementRows.Row> rows = PartnerStatementRows.of(partnerId,
                 incomseRepository.findAllByUserAndProjectId(user, projectId),
                 expenseRepository.findAllByUserAndProjectId(user, projectId),
-                transferRepository.findAllByUserAndProjectId(user, projectId));
+                transferRepository.findAllByUserAndProjectId(user, projectId),
+                settlementRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId),
+                project.partners().stream().collect(java.util.stream.Collectors.toMap(PartnerBalance::id, PartnerBalance::name, (a, b) -> a)));
         Map<String, String> words = PartnerStatementTexts.of(lang);
 
         // one section per currency: his numbers, then his lines in that currency

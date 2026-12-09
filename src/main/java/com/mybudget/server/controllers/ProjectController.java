@@ -9,6 +9,9 @@ import com.mybudget.server.dto.project.SaleRequest;
 import com.mybudget.server.dto.project.SaleResponse;
 import com.mybudget.server.services.project.PartnerStatementService;
 import com.mybudget.server.services.project.ProjectSaleService;
+import com.mybudget.server.services.project.ProjectSettlementService;
+import com.mybudget.server.dto.project.SettlementRequest;
+import com.mybudget.server.dto.project.SettlementResponse;
 import com.mybudget.server.services.project.ProjectReportService;
 import com.mybudget.server.services.project.ProjectService;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ public class ProjectController {
     private final ProjectService projectService;
     private final PartnerStatementService partnerStatementService;
     private final ProjectSaleService projectSaleService;
+    private final ProjectSettlementService projectSettlementService;
     private final ProjectReportService projectReportService;
 
     @GetMapping
@@ -97,6 +101,23 @@ public class ProjectController {
     public ResponseEntity<SaleResponse> updateSale(@PathVariable String id, @PathVariable String saleId,
                                                    @RequestBody SaleRequest request) {
         return ResponseEntity.ok(projectSaleService.update(id, saleId, request));
+    }
+
+    // settlements between the partners (one paid another), newest first
+    @GetMapping("/{id}/settlements")
+    public ResponseEntity<List<SettlementResponse>> settlements(@PathVariable String id) {
+        return ResponseEntity.ok(projectSettlementService.list(id));
+    }
+
+    @PostMapping("/{id}/settlements")
+    public ResponseEntity<SettlementResponse> createSettlement(@PathVariable String id, @RequestBody SettlementRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(projectSettlementService.create(id, request));
+    }
+
+    @DeleteMapping("/{id}/settlements/{settlementId}")
+    public ResponseEntity<Void> deleteSettlement(@PathVariable String id, @PathVariable String settlementId) {
+        projectSettlementService.delete(id, settlementId);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}/sales/{saleId}")

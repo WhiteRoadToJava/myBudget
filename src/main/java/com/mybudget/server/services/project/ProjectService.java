@@ -37,6 +37,7 @@ public class ProjectService {
     private final UserUtils userUtils;
     private final AccountRepository accountRepository;
     private final ProjectSaleRepository saleRepository;
+    private final ProjectSettlementRepository settlementRepository;
 
     // ---------- read ----------
 
@@ -51,6 +52,8 @@ public class ProjectService {
         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
                 .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
         saleRepository.findByUser(user)
+                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));
+        settlementRepository.findByUser(user)
                 .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));
         return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
@@ -387,6 +390,13 @@ public class ProjectService {
             }
         }
 
+        // one partner paid another: the payer gave back part of what he got, the receiver got it
+        // (no money of the project moves, so the totals and the profit stay the same)
+        void add(ProjectSettlement settlement) {
+            partner(settlement.getFromPartnerId(), settlement.getCurrency(), -settlement.getAmount(), false, false);
+            partner(settlement.getToPartnerId(), settlement.getCurrency(), settlement.getAmount(), false, false);
+        }
+
         void add(Transfer transfer) {
             add(flowsOf(transfer));
             if (transfer.getPartnerRole() == PartnerRole.CAPITAL) {
@@ -407,6 +417,7 @@ public class ProjectService {
         expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         transferRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         saleRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
+        settlementRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
         return linked;
     }
 
