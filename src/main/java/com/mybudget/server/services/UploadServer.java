@@ -2,10 +2,7 @@ package com.mybudget.server.services;
 
 import com.mybudget.server.exeptions.NotAnImageException;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
-import com.mybudget.server.modules.Expense;
-import com.mybudget.server.modules.Incomse;
-import com.mybudget.server.modules.Transfer;
-import com.mybudget.server.modules.User;
+import com.mybudget.server.modules.*;
 import com.mybudget.server.util.images.ImageFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +29,8 @@ import java.util.UUID;
 public class UploadServer {
 
     private static final List<Class<?>> WITH_IMAGES = List.of(Incomse.class, Expense.class, Transfer.class);
-
+    // every kind of row that can hold an image, for "is this file still used?"
+    private static final List<Class<?>> HOLDING_IMAGES = List.of(Incomse.class, Expense.class, Transfer.class, DebtMovement.class);
     private final MongoTemplate mongoTemplate;
 
     @Value("${upload.dir}")
@@ -69,6 +67,26 @@ public class UploadServer {
             throw new ResourceNotFoundException("Image not found");
         }
         return file;
+    }
+
+
+    // Deletes an image file that no row uses any more: called after a transaction's image was
+    // removed or replaced, or the transaction was deleted. A copied row (duplicate) may still
+    // point to the same file, so it is kept then. Never fails the change that called it.
+    public void forget(String filename) {
+        if (filename == null || filename.isBlank()) return;
+        try {
+            Query used = new Query(Criteria.where("image.filename").is(filename));
+            for (Class<?> type : HOLDING_IMAGES) {
+                if (mongoTemplate.exists(used, type)) return;
+            }
+            Path file = ImageFiles.inside(Paths.get(uploadDir), filename);
+            if (file != null && Files.deleteIfExists(file)) {
+                log.info("Deleted the unused image {}", filename);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Could not delete the unused image {}: {}", filename, e.toString());
+        }
     }
 
     private boolean owns(User user, String filename) {
