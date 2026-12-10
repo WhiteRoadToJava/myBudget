@@ -20,6 +20,8 @@ public final class Quotas {
     public static final int PROJECTS = 50;
     // sale lines in one project
     public static final int SALES = 5000;
+    // settlements between the partners of one project
+    public static final int SETTLEMENTS = 1000;
 
     // the highest limit an admin can give (a mistake like 1000000 is refused)
     public static final int MAX_LIMIT = 100_000;

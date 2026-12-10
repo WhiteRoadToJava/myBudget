@@ -29,6 +29,8 @@ public final class PartnerStatementTexts {
                     Map.entry("costPaid", "دفع تكلفة"),
                     Map.entry("received", "استلم"),
                     Map.entry("incomeTaken", "أخذ دخلاً"),
+                    Map.entry("settlementPaid", "دفع لشريك"),
+                    Map.entry("settlementReceived", "استلم من شريك"),
                     Map.entry("noTransactions", "لا توجد حركات"),
                     Map.entry("rule", "الباقي له = رأس المال + حصته من الربح − ما استلم")),
             "en", Map.ofEntries(
@@ -51,6 +53,8 @@ public final class PartnerStatementTexts {
                     Map.entry("costPaid", "Paid a cost"),
                     Map.entry("received", "Received"),
                     Map.entry("incomeTaken", "Took income"),
+                    Map.entry("settlementPaid", "Paid a partner"),
+                    Map.entry("settlementReceived", "Received from a partner"),
                     Map.entry("noTransactions", "No transactions"),
                     Map.entry("rule", "Still due = capital + part of the profit − received")),
             "sv", Map.ofEntries(
@@ -73,6 +77,8 @@ public final class PartnerStatementTexts {
                     Map.entry("costPaid", "Betalade en kostnad"),
                     Map.entry("received", "Fick"),
                     Map.entry("incomeTaken", "Tog en inkomst"),
+                    Map.entry("settlementPaid", "Betalade en delägare"),
+                    Map.entry("settlementReceived", "Fick från en delägare"),
                     Map.entry("noTransactions", "Inga transaktioner"),
                     Map.entry("rule", "Kvar att få = kapital + del av vinsten − fått")));
 
