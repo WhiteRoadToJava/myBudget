@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,7 +40,8 @@ class ImageFilesTest {
     @Test
     void keepsNamesInsideTheFolder() {
         Path folder = Path.of("/app/uploads");
-        assertEquals(Path.of("/app/uploads/a.jpg"), ImageFiles.inside(folder, "a.jpg"));
+        Path expected = folder.toAbsolutePath().normalize().resolve("a.jpg");
+        assertEquals(expected, ImageFiles.inside(folder, "a.jpg"));
         assertNull(ImageFiles.inside(folder, "../etc/passwd"));
         assertNull(ImageFiles.inside(folder, "x/a.jpg"));
         assertNull(ImageFiles.inside(folder, ""));
@@ -52,5 +54,25 @@ class ImageFilesTest {
         assertTrue(ImageFiles.namedFor(name, "u1"));
         assertFalse(ImageFiles.namedFor(name, "u2"));
         assertFalse(ImageFiles.namedFor("u12_abc.png", "u1"));
+    }
+
+    @Test
+    void knowsTheFileOfAnImage() {
+        assertEquals("u1_a.jpg", ImageFiles.filenameOf(Map.of("filename", " u1_a.jpg ", "url", "/api/x")));
+        assertNull(ImageFiles.filenameOf(Map.of("filename", "", "url", "")));
+        assertNull(ImageFiles.filenameOf(Map.of("url", "/api/x")));
+        assertNull(ImageFiles.filenameOf(null));
+    }
+
+    @Test
+    void namesTheFileAChangeTookOff() {
+        Map<String, String> same = Map.of("filename", "u1_a.jpg");
+        Map<String, String> other = Map.of("filename", "u1_b.jpg");
+        Map<String, String> none = Map.of("filename", "", "url", "");
+        assertNull(ImageFiles.replaced("u1_a.jpg", same));
+        assertEquals("u1_a.jpg", ImageFiles.replaced("u1_a.jpg", other));
+        assertEquals("u1_a.jpg", ImageFiles.replaced("u1_a.jpg", none));
+        assertEquals("u1_a.jpg", ImageFiles.replaced("u1_a.jpg", null));
+        assertNull(ImageFiles.replaced(null, other));
     }
 }

@@ -10,11 +10,13 @@ import com.mybudget.server.modules.enums.CashFlow;
 import com.mybudget.server.modules.enums.FeeDirection;
 import com.mybudget.server.repositories.AccountRepository;
 import com.mybudget.server.repositories.TransferRepository;
+import com.mybudget.server.services.UploadServer;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
 import com.mybudget.server.services.exchange.ExchangeRateService;
 import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
+import com.mybudget.server.util.images.ImageFiles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +33,7 @@ public class TransferService {
     private final ReferenceNumbers referenceNumbers;
     private final ExchangeRateService exchangeRateService;
     private final ProjectService projectService;
+    private final UploadServer uploadServer;
 
     public TransferResponse executeTransfer(TransferRequest request) {
         return create(request, userUtils.getCurrentAuthenticatedUser(), true);
@@ -48,6 +51,7 @@ public class TransferService {
         TransactionDates.ensureNtFuture(request.getCreatedAt());
         // what the transfer did before the change, so it can be undone exactly
         List<TransferEffects.Effect> before = TransferEffects.of(transfer);
+        String oldImage = ImageFiles.filenameOf(transfer.getImage());
         fill(transfer, request, user);
         if (request.getCreatedAt() != null) {
             transfer.setCreatedAt(request.getCreatedAt());
@@ -65,6 +69,8 @@ public class TransferService {
             throw e;
         }
         rememberRate(saved, user);
+        // the photo that was taken off or replaced leaves the server
+        uploadServer.forget(ImageFiles.replaced(oldImage, saved.getImage()));
         return mapToTransferResponse(saved);
     }
 
@@ -87,6 +93,7 @@ public class TransferService {
             apply(effects, +1);
             throw e;
         }
+        uploadServer.forget(ImageFiles.filenameOf(transfer.getImage()));
         return "Transfer deleted successfully";
     }
 

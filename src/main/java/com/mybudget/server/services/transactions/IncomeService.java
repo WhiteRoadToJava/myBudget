@@ -12,10 +12,12 @@ import com.mybudget.server.modules.enums.CashFlow;
 import com.mybudget.server.repositories.AccountRepository;
 import com.mybudget.server.repositories.DebtMovementRepository;
 import com.mybudget.server.repositories.IncomseRepository;
+import com.mybudget.server.services.UploadServer;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
 import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
+import com.mybudget.server.util.images.ImageFiles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,7 @@ public class IncomeService {
     private final DebtMovementRepository debtMovementRepository;
     private final ReferenceNumbers referenceNumbers;
     private final ProjectService projectService;
+    private final UploadServer uploadServer;
 
     @Transactional
     public IncomseResponse addInccme(IncomseRequset incomseRequest) {
@@ -131,6 +134,7 @@ public class IncomeService {
             accountService.revertCashFlow(oldTarget, oldCurrency, CashFlow.IN, oldAmount);
         }
         accountService.applyCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);
+        String oldImage = ImageFiles.filenameOf(incomse.getImage());
         try {
             incomse.setAccount(newAccount);
             incomse.setAmount(newAmount);
@@ -146,8 +150,10 @@ public class IncomeService {
             incomse.setClientId(clientId);
             incomse.setSettledAmount(settled.amount());
             incomse.setSettledCurrency(settled.currency());
-            return mapToIncomseResponse(incomseRepository.save(incomse));
-        } catch (RuntimeException e) {
+            Incomse saved = incomseRepository.save(incomse);
+            // the photo that was taken off or replaced leaves the server
+            uploadServer.forget(ImageFiles.replaced(oldImage, saved.getImage()));
+            return mapToIncomseResponse(saved);        } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.IN, newAmount);
             if (oldAccount != null) {
                 Account oldTarget = oldAccount.getId().equals(newAccount.getId()) ? newAccount : oldAccount;
@@ -185,6 +191,7 @@ public class IncomeService {
             accountService.revertCashFlow(incomse.getAccount(), currencyOf(incomse), CashFlow.IN, incomse.getAmount());
         }
         incomseRepository.delete(incomse);
+        uploadServer.forget(ImageFiles.filenameOf(incomse.getImage()));
         return "Income deleted successfully";
     }
 

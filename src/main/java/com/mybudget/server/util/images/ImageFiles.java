@@ -2,6 +2,7 @@ package com.mybudget.server.util.images;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Map;
 
 // image checks that do not trust the name or type the browser sends
 public final class ImageFiles {
@@ -45,6 +46,20 @@ public final class ImageFiles {
 
     public static boolean namedFor(String filename, String userId) {
         return userId != null && filename.startsWith(userId + "_");
+    }
+
+    // the file name a transaction's image points to, or null when it has none
+    // (the app sends { url: "", filename: "" } for "no image")
+    public static String filenameOf(Map<String, String> image) {
+        if (image == null) return null;
+        String name = image.get("filename");
+        return name == null || name.isBlank() ? null : name.trim();
+    }
+
+    // the old file when a change took it off the transaction (removed or replaced), else null
+    public static String replaced(String before, Map<String, String> after) {
+        if (before == null) return null;
+        return before.equals(filenameOf(after)) ? null : before;
     }
 
     private static boolean is(byte[] head, int from, int... values) {
