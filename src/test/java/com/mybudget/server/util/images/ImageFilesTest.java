@@ -40,7 +40,8 @@ class ImageFilesTest {
     @Test
     void keepsNamesInsideTheFolder() {
         Path folder = Path.of("/app/uploads");
-        assertEquals(Path.of("/app/uploads/a.jpg"), ImageFiles.inside(folder, "a.jpg"));
+        Path expected = folder.toAbsolutePath().normalize().resolve("a.jpg");
+        assertEquals(expected, ImageFiles.inside(folder, "a.jpg"));
         assertNull(ImageFiles.inside(folder, "../etc/passwd"));
         assertNull(ImageFiles.inside(folder, "x/a.jpg"));
         assertNull(ImageFiles.inside(folder, ""));
