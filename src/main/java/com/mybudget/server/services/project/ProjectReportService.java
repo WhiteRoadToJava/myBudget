@@ -7,8 +7,10 @@ import com.mybudget.server.dto.project.PartnerAmount;
 import com.mybudget.server.dto.project.ProjectResponse;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.User;
+import com.mybudget.server.repositories.ExpenseRepository;
 import com.mybudget.server.repositories.IncomseRepository;
 import com.mybudget.server.repositories.ProjectSaleRepository;
+import com.mybudget.server.repositories.TransferRepository;
 import com.mybudget.server.services.statement.StatementService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,9 @@ public class ProjectReportService {
     private final StatementService statementService;
     private final TemplateEngine templateEngine;
     private final UserUtils userUtils;
+    private final ExpenseRepository expenseRepository;
+    private final TransferRepository transferRepository;
+    private final ReceiptPages receiptPages;
 
     // ---------- a client's statement ----------
 
@@ -95,7 +100,7 @@ public class ProjectReportService {
 
     // ---------- the project report ----------
 
-    public byte[] reportPdf(String projectId, String lang) {
+    public byte[] reportPdf(String projectId, String lang, boolean receipts) {
         ProjectResponse p = projectService.get(projectId);   // checks the owner
         Map<String, String> words = ProjectReportTexts.of(lang);
         boolean withStock = p.stock().stream().anyMatch(s -> s.trackStock() || s.bought() > 0);
@@ -139,6 +144,17 @@ public class ProjectReportService {
             }
         });
         context.setVariable("partners", partners);
+        if (receipts) {
+            User user = userUtils.getCurrentAuthenticatedUser();
+            Map<String, String> names = new HashMap<>();
+            p.partners().forEach(partner -> names.put(partner.id(), partner.name()));
+            context.setVariable("rt", ReceiptTexts.of(lang));
+            context.setVariable("receipts", receiptPages.forTemplate(ProjectReceipts.of(
+                            incomseRepository.findAllByUserAndProjectId(user, projectId),
+                            expenseRepository.findAllByUserAndProjectId(user, projectId),
+                            transferRepository.findAllByUserAndProjectId(user, projectId), null),
+                    ReceiptTexts.of(lang), names));
+        }
         return render("project-report", context, lang);
     }
 

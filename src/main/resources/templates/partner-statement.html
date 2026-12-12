@@ -44,6 +44,13 @@
         .out { color: #c42b2b; }
         .center { text-align: center; }
         .empty { color: #555; text-align: center; padding: 8pt; }
+        /* receipts: a new page, each photo kept whole on one page */
+        .receipts { page-break-before: always; }
+        .receipt { page-break-inside: avoid; margin: 0 0 12pt 0; padding: 0 0 8pt 0; border-bottom: 1px solid #d9d6ee; }
+        .receipt-head { margin: 0 0 3pt 0; }
+        .receipt-desc { margin: 0 0 4pt 0; color: #555; }
+        .receipt-img { max-width: 100%; max-height: 150mm; }
+        .receipt-missing { color: #8a5a00; font-size: 9pt; }
     </style>
 </head>
 <body>
@@ -97,6 +104,20 @@
         </tr>
         </tbody>
     </table>
+</div>
+<div th:if="${receipts != null and !#lists.isEmpty(receipts.list)}" class="receipts">
+    <h2 th:text="${rt.receipts}">Receipts</h2>
+    <div class="receipt" th:each="r : ${receipts.list}">
+        <p class="receipt-head">
+            <strong th:text="${r.date}">01/12/2026</strong> · <span th:text="${r.kind}">Expense</span> ·
+            <span class="num" th:text="${r.amount}">150.00 SEK</span>
+            <span th:if="${r.partner != ''}" th:text="${' · ' + rt.partner + ': ' + r.partner}"></span>
+        </p>
+        <p class="receipt-desc" th:if="${r.description != ''}" th:text="${r.description}">Tyres</p>
+        <img th:if="${r.src != null}" th:src="${r.src}" class="receipt-img" alt=""/>
+        <p th:if="${r.src == null}" class="receipt-missing" th:text="${rt.noPreview}"></p>
+    </div>
+    <p th:if="${receipts.more > 0}" class="note" th:text="${#strings.replace(rt.more, '{n}', '' + receipts.more)}"></p>
 </div>
 </body>
 </html>

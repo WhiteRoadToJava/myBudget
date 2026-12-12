@@ -164,4 +164,19 @@ public class ProjectController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(fileName).build().toString())
                 .body(body);
     }
+
+    // one partner's statement in this project as a PDF, in the user's language
+    @GetMapping("/{id}/partners/{partnerId}/statement.pdf")
+    public ResponseEntity<byte[]> partnerStatement(@PathVariable String id, @PathVariable String partnerId,
+                                                   @RequestParam(defaultValue = "ar") String lang,
+                                                   @RequestParam(defaultValue = "false") boolean receipts) {
+        byte[] pdf = partnerStatementService.pdf(id, partnerId, lang, receipts);
+        // ... the rest unchanged
+
+        // the project report: money, sales, stock, clients and partners
+        @GetMapping("/{id}/report.pdf")
+        public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang,
+        @RequestParam(defaultValue = "false") boolean receipts) {
+            return pdf(projectReportService.reportPdf(id, lang, receipts), ProjectReportService.fileName(id, "project"));
+        }
 }
