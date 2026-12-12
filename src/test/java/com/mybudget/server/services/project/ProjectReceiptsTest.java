@@ -46,7 +46,7 @@ class ProjectReceiptsTest {
     private static Transfer transfer(LocalDateTime at, String partner, Map<String, String> image) {
         Transfer t = new Transfer();
         t.setCreatedAt(at);
-        t.setAmountSent(500);
+        t.setAmountSent(500.0);
         t.setSourceCurrency("USD");
         t.setPartnerId(partner);
         t.setImage(image);
