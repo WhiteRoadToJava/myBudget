@@ -67,11 +67,6 @@ public class PartnerStatementService {
         List<PartnerStatementRows.Row> rows = PartnerStatementRows.of(partnerId, incomes, expenses, transfers,
                 settlementRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId),
                 project.partners().stream().collect(java.util.stream.Collectors.toMap(PartnerBalance::id, PartnerBalance::name, (a, b) -> a)));
-                incomseRepository.findAllByUserAndProjectId(user, projectId),
-                expenseRepository.findAllByUserAndProjectId(user, projectId),
-                transferRepository.findAllByUserAndProjectId(user, projectId),
-                settlementRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId),
-                project.partners().stream().collect(java.util.stream.Collectors.toMap(PartnerBalance::id, PartnerBalance::name, (a, b) -> a)));
         Map<String, String> words = PartnerStatementTexts.of(lang);
 
         // one section per currency: his numbers, then his lines in that currency
