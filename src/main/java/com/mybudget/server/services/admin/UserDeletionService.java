@@ -74,7 +74,6 @@ public class UserDeletionService {
         deleted.put("projects", remove(byUser, Project.class));
         deleted.put("projectSales", remove(byUser, ProjectSale.class));
         deleted.put("projectSettlements", remove(byUser, ProjectSettlement.class));
-        deleted.put("totalBalance", remove(new Query(Criteria.where("user").is(user.getId())), TotalBalance.class));
         deleted.put("paymentRequests", remove(new Query(Criteria.where("userId").is(user.getId())), PaymentRequest.class));
         deleted.put("exchangeRates", remove(new Query(Criteria.where("userId").is(user.getId())), ExchangeRate.class));
         deleted.put("exchangeRateDays", remove(new Query(Criteria.where("userId").is(user.getId())), ExchangeRateDay.class));
