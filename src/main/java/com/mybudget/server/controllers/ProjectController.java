@@ -133,11 +133,11 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
-    // one partner's statement in this project as a PDF, in the user's language
     @GetMapping("/{id}/partners/{partnerId}/statement.pdf")
     public ResponseEntity<byte[]> partnerStatement(@PathVariable String id, @PathVariable String partnerId,
-                                                   @RequestParam(defaultValue = "ar") String lang) {
-        byte[] pdf = partnerStatementService.pdf(id, partnerId, lang);
+                                                   @RequestParam(defaultValue = "ar") String lang,
+                                                   @RequestParam(defaultValue = "false") boolean receipts) {
+        byte[] pdf = partnerStatementService.pdf(id, partnerId, lang, receipts);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
@@ -154,8 +154,9 @@ public class ProjectController {
 
     // the project report: money, sales, stock, clients and partners
     @GetMapping("/{id}/report.pdf")
-    public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang) {
-        return pdf(projectReportService.reportPdf(id, lang), ProjectReportService.fileName(id, "project"));
+    public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang,
+                                         @RequestParam(defaultValue = "false") boolean receipts) {
+        return pdf(projectReportService.reportPdf(id, lang, receipts), ProjectReportService.fileName(id, "project"));
     }
 
     private static ResponseEntity<byte[]> pdf(byte[] body, String fileName) {
