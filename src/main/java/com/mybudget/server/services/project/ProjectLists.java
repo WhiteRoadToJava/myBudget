@@ -38,9 +38,16 @@ public final class ProjectLists {
             String id = idOf(c.getId());
             if (!ids.add(id)) throw new IllegalArgumentException("The same client twice");
             clients.add(new ProjectClient(id, name, optional(c.getPhone(), PHONE_MAX, "phone"),
-                    optional(c.getNotes(), NOTES_MAX, "notes")));
+                    optional(c.getNotes(), NOTES_MAX, "notes"), dueDate(c.getDueDate()), null));
         }
         return clients;
+    }
+
+    // a due date between 2000 and 2100 (a typo like 0202 would never remind)
+    static java.time.LocalDate dueDate(java.time.LocalDate date) {
+        if (date == null) return null;
+        if (date.getYear() < 2000 || date.getYear() > 2100) throw new IllegalArgumentException("Choose a real due date");
+        return date;
     }
 
     public static List<ProjectItem> items(List<ItemRequest> requested) {

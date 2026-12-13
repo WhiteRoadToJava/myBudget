@@ -26,6 +26,8 @@ public final class NotificationTexts {
                     Map.entry("SUBSCRIPTION_ENDING", "Your subscription ends in {days} ({date})."),
                     Map.entry("SUBSCRIPTION_ENDED", "Your subscription ended on {date}. Renew it to keep full access."),
                     Map.entry("PASSWORD_CHANGED", "Your password was changed. If it was not you, change it now."),
+                    Map.entry("CLIENT_PAYMENT_DUE", "Tomorrow {name} ({project}) should pay: {money}. Send a reminder?"),
+                    Map.entry("CLIENT_PAYMENT_LATE", "{name} ({project}) did not pay on time: {money} still due."),
                     Map.entry("ACCOUNT_LOCKED", "Logging in was locked for {minutes} min after wrong passwords. If it was not you, change your password."),
                     Map.entry("UNKNOWN", "New notification"),
                     Map.entry("INCOMSE", "income"), Map.entry("EXPENSE", "expense"),
@@ -40,6 +42,8 @@ public final class NotificationTexts {
                     Map.entry("SUBSCRIPTION_ENDING", "{days} على نهاية اشتراكك ({date})."),
                     Map.entry("SUBSCRIPTION_ENDED", "انتهى اشتراكك في {date}. جدّده لتبقى كل الميزات متاحة."),
                     Map.entry("PASSWORD_CHANGED", "تم تغيير كلمة السر. إن لم تكن أنت، غيّرها الآن."),
+                    Map.entry("CLIENT_PAYMENT_DUE", "غداً موعد دفعة {name} ({project}): {money}. هل ترسل له تذكيراً؟"),
+                    Map.entry("CLIENT_PAYMENT_LATE", "لم يدفع {name} ({project}) في موعده: باقٍ عليه {money}."),
                     Map.entry("ACCOUNT_LOCKED", "قُفل الدخول إلى حسابك {minutes} دقيقة بعد كلمات سر خاطئة. إن لم تكن أنت، غيّر كلمة السر."),
                     Map.entry("UNKNOWN", "إشعار جديد"),
                     Map.entry("INCOMSE", "دخل"), Map.entry("EXPENSE", "مصروف"),
@@ -54,6 +58,8 @@ public final class NotificationTexts {
                     Map.entry("SUBSCRIPTION_ENDING", "Ditt abonnemang slutar om {days} ({date})."),
                     Map.entry("SUBSCRIPTION_ENDED", "Ditt abonnemang gick ut {date}. Förnya för full åtkomst."),
                     Map.entry("PASSWORD_CHANGED", "Ditt lösenord har ändrats. Om det inte var du, ändra det nu."),
+                    Map.entry("CLIENT_PAYMENT_DUE", "I morgon ska {name} ({project}) betala: {money}. Skicka en påminnelse?"),
+                    Map.entry("CLIENT_PAYMENT_LATE", "{name} ({project}) betalade inte i tid: {money} kvar att betala."),
                     Map.entry("ACCOUNT_LOCKED", "Inloggningen låstes i {minutes} min efter fel lösenord. Om det inte var du, byt lösenord."),
                     Map.entry("UNKNOWN", "Ny avisering"),
                     Map.entry("INCOMSE", "inkomst"), Map.entry("EXPENSE", "utgift"),
@@ -77,6 +83,7 @@ public final class NotificationTexts {
         Map<String, String> p = params == null ? Map.of() : params;
         String body = words.getOrDefault(type == null ? "UNKNOWN" : type.name(), words.get("UNKNOWN"))
                 .replace("{name}", p.getOrDefault("name", ""))
+                .replace("{project}", p.getOrDefault("project", ""))
                 .replace("{money}", money(p, words))
                 .replace("{minutes}", p.getOrDefault("minutes", ""))
                 .replace("{date}", date(p.get("endsAt"), lang))

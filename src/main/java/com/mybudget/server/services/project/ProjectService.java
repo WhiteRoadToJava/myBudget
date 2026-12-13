@@ -1,6 +1,7 @@
 package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.ClientRequest;
+import com.mybudget.server.dto.project.ClientBalance;
 import com.mybudget.server.dto.project.ItemRequest;
 import com.mybudget.server.dto.project.ItemStock;
 import com.mybudget.server.dto.project.PartnerRequest;
@@ -36,6 +37,7 @@ public class ProjectService {
     private final UserUtils userUtils;
     private final AccountRepository accountRepository;
     private final ProjectSaleRepository saleRepository;
+    private final ProjectSettlementRepository settlementRepository;
 
     // ---------- read ----------
 
@@ -50,6 +52,8 @@ public class ProjectService {
         transferRepository.findAllByUserAndProjectIdIsNotNull(user)
                 .forEach(t -> linked.computeIfAbsent(t.getProjectId(), k -> new Linked()).add(t));
         saleRepository.findByUser(user)
+                .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));
+        settlementRepository.findByUser(user)
                 .forEach(s -> linked.computeIfAbsent(s.getProjectId(), k -> new Linked()).add(s));
         return projectRepository.findByUserOrderByCreatedAtDesc(user).stream()
                 .map(p -> toResponse(p, linked.getOrDefault(p.getId(), new Linked())))
@@ -177,8 +181,32 @@ public class ProjectService {
                 throw new ConflictException("A client with sales or payments cannot be removed");
             }
         }
+        // the app does not send remindedAt: keep it from the saved list
+        Map<String, ProjectClient> before = project.getClients() == null ? Map.of()
+                : project.getClients().stream().collect(Collectors.toMap(ProjectClient::getId, c -> c, (a, b) -> a));
+        clients.forEach(c -> {
+            ProjectClient old = before.get(c.getId());
+            if (old != null) c.setRemindedAt(old.getRemindedAt());
+        });
         project.setClients(clients);
         return toResponse(projectRepository.save(project), linked);
+    }
+
+    // the user sent the client a reminder (the app opened WhatsApp with it)
+    public ProjectResponse markReminded(String id, String clientId) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        ProjectClient client = project.getClients() == null ? null : project.getClients().stream()
+                .filter(c -> c.getId().equals(clientId)).findFirst().orElse(null);
+        if (client == null) throw new ResourceNotFoundException("Client not found");
+        client.setRemindedAt(java.time.LocalDateTime.now());
+        return toResponse(projectRepository.save(project), linkedTo(id, user));
+    }
+
+    // what each client of a project owes, for the daily reminders (no signed-in user there)
+    public List<ClientBalance> clientBalances(Project project) {
+        Linked linked = linkedTo(project.getId(), project.getUser());
+        return ClientBalances.of(project.getClients(), linked.sold, linked.paid);
     }
 
     // the whole items list at once; an item used by a sale line or a purchase cannot be removed
@@ -362,6 +390,13 @@ public class ProjectService {
             }
         }
 
+        // one partner paid another: the payer gave back part of what he got, the receiver got it
+        // (no money of the project moves, so the totals and the profit stay the same)
+        void add(ProjectSettlement settlement) {
+            partner(settlement.getFromPartnerId(), settlement.getCurrency(), -settlement.getAmount(), false, false);
+            partner(settlement.getToPartnerId(), settlement.getCurrency(), settlement.getAmount(), false, false);
+        }
+
         void add(Transfer transfer) {
             add(flowsOf(transfer));
             if (transfer.getPartnerRole() == PartnerRole.CAPITAL) {
@@ -382,6 +417,7 @@ public class ProjectService {
         expenseRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         transferRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         saleRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
+        settlementRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
         return linked;
     }
 

@@ -1,6 +1,9 @@
 package com.mybudget.server.services.exchange;
 
 
+import com.mybudget.server.dto.exchange.RateDayResponse;
+import com.mybudget.server.modules.ExchangeRateDay;
+import com.mybudget.server.repositories.ExchangeRateDayRepository;
 import com.mybudget.server.dto.exchange.ExchangeRateRequest;
 import com.mybudget.server.dto.exchange.ExchangeRateResponse;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
@@ -9,19 +12,23 @@ import com.mybudget.server.modules.User;
 import com.mybudget.server.repositories.ExchangeRateRepository;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ExchangeRateService {
     private static final Pattern CODE = Pattern.compile(("[A-Z]{3}"));
 
     private final ExchangeRateRepository exchangeRateRepository;
+    private final ExchangeRateDayRepository exchangeRateDayRepository;
     private final UserUtils userUtils;
 
     public List<ExchangeRateResponse> list() {
@@ -46,6 +53,19 @@ public class ExchangeRateService {
                 .map(r -> toResponse(r, true));
     }
 
+    // the pair's rate for each day it was used or typed, in the direction asked for, oldest first
+    public List<RateDayResponse> history(String from, String to, Integer days) {
+        User authenticatedUser = userUtils.getCurrentAuthenticatedUser();
+        String f = code(from);
+        String t = code(to);
+        if (f.equals(t)) {
+            return List.of();
+        }
+        LocalDate since = LocalDate.now().minusDays(RateDays.days(days) - 1L);
+        return RateDays.of(exchangeRateDayRepository.findByUserIdAndFromCurrencyInAndToCurrencyInAndDayGreaterThanEqual(
+                authenticatedUser.getId(), List.of(f, t), List.of(f, t), since), f, t);
+    }
+
     public ExchangeRateResponse add(ExchangeRateRequest request){
         User authenticatedUser = userUtils.getCurrentAuthenticatedUser();
         if (request.getRate() == null || request.getRate() <= 0) {
@@ -64,6 +84,11 @@ public class ExchangeRateService {
         ExchangeRate rate = exchangeRateRepository.findByIdAndUserId(id, authenticatedUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Exchange rate not found"));
         exchangeRateRepository.delete(rate);
+        // the pair's history goes with it (both directions)
+        exchangeRateDayRepository.deleteByUserIdAndFromCurrencyAndToCurrency(authenticatedUser.getId(),
+                rate.getFromCurrency(), rate.getToCurrency());
+        exchangeRateDayRepository.deleteByUserIdAndFromCurrencyAndToCurrency(authenticatedUser.getId(),
+                rate.getToCurrency(), rate.getFromCurrency());
     }
 
 
@@ -90,7 +115,31 @@ public class ExchangeRateService {
         row.setRate(rate);
         row.setUpdatedAt(LocalDateTime.now());
         row.setTransferNumber(transferNumber);
-        return exchangeRateRepository.save(row);
+        ExchangeRate saved = exchangeRateRepository.save(row);
+        try {
+            rememberDay(user, from, to, rate, saved.getUpdatedAt());
+        } catch (RuntimeException e) {
+            // the history is a convenience: the rate itself is saved
+            log.warn("Could not keep the day's rate {} -> {}: {}", from, to, e.getMessage());
+        }
+        return saved;
+    }
+
+    // one row per pair and day: the last rate of the day
+    private void rememberDay(User user, String from, String to, double rate, LocalDateTime at) {
+        LocalDate day = at.toLocalDate();
+        // the same day saved the other way round is replaced by this one
+        exchangeRateDayRepository.findByUserIdAndFromCurrencyAndToCurrencyAndDay(user.getId(), to, from, day)
+                .ifPresent(exchangeRateDayRepository::delete);
+        ExchangeRateDay row = exchangeRateDayRepository.findByUserIdAndFromCurrencyAndToCurrencyAndDay(
+                user.getId(), from, to, day).orElseGet(ExchangeRateDay::new);
+        row.setUserId(user.getId());
+        row.setFromCurrency(from);
+        row.setToCurrency(to);
+        row.setDay(day);
+        row.setRate(rate);
+        row.setUpdatedAt(at);
+        exchangeRateDayRepository.save(row);
     }
 
     private String code(String value){

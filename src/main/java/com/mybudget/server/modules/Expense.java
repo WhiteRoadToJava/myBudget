@@ -36,6 +36,8 @@ public class Expense {
     @DBRef
     private Account account;
     private Map<String, String> image;
+    // the file import that added this row (ImportService); null = typed in the app
+    private String importId;
     private String type= "expense";
     // the project this row belongs to (ProjectService.linkFor); null = none
     private String projectId;

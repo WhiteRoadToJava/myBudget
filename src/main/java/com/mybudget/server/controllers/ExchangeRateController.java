@@ -26,6 +26,13 @@ public class ExchangeRateController {
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
+    // the rate of a pair on each day it was used, oldest first (days: 90 by default, at most 366)
+    @GetMapping("/history")
+    public ResponseEntity<?> history(@RequestParam String from, @RequestParam String to,
+                                     @RequestParam(required = false) Integer days) {
+        return ResponseEntity.ok(exchangeRateService.history(from, to, days));
+    }
+
     @PostMapping
     public ResponseEntity<?> add(@RequestBody ExchangeRateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(exchangeRateService.add(request));

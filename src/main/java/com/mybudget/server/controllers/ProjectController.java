@@ -9,6 +9,9 @@ import com.mybudget.server.dto.project.SaleRequest;
 import com.mybudget.server.dto.project.SaleResponse;
 import com.mybudget.server.services.project.PartnerStatementService;
 import com.mybudget.server.services.project.ProjectSaleService;
+import com.mybudget.server.services.project.ProjectSettlementService;
+import com.mybudget.server.dto.project.SettlementRequest;
+import com.mybudget.server.dto.project.SettlementResponse;
 import com.mybudget.server.services.project.ProjectReportService;
 import com.mybudget.server.services.project.ProjectService;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ public class ProjectController {
     private final ProjectService projectService;
     private final PartnerStatementService partnerStatementService;
     private final ProjectSaleService projectSaleService;
+    private final ProjectSettlementService projectSettlementService;
     private final ProjectReportService projectReportService;
 
     @GetMapping
@@ -70,6 +74,12 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.updateClients(id, clients));
     }
 
+    // the app opened WhatsApp with a reminder for this client: remember when
+    @PostMapping("/{id}/clients/{clientId}/reminded")
+    public ResponseEntity<ProjectResponse> reminded(@PathVariable String id, @PathVariable String clientId) {
+        return ResponseEntity.ok(projectService.markReminded(id, clientId));
+    }
+
     // the whole items list; an item with sales or purchases cannot be removed (409)
     @PutMapping("/{id}/items")
     public ResponseEntity<ProjectResponse> updateItems(@PathVariable String id,
@@ -93,6 +103,23 @@ public class ProjectController {
         return ResponseEntity.ok(projectSaleService.update(id, saleId, request));
     }
 
+    // settlements between the partners (one paid another), newest first
+    @GetMapping("/{id}/settlements")
+    public ResponseEntity<List<SettlementResponse>> settlements(@PathVariable String id) {
+        return ResponseEntity.ok(projectSettlementService.list(id));
+    }
+
+    @PostMapping("/{id}/settlements")
+    public ResponseEntity<SettlementResponse> createSettlement(@PathVariable String id, @RequestBody SettlementRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(projectSettlementService.create(id, request));
+    }
+
+    @DeleteMapping("/{id}/settlements/{settlementId}")
+    public ResponseEntity<Void> deleteSettlement(@PathVariable String id, @PathVariable String settlementId) {
+        projectSettlementService.delete(id, settlementId);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}/sales/{saleId}")
     public ResponseEntity<Void> deleteSale(@PathVariable String id, @PathVariable String saleId) {
         projectSaleService.delete(id, saleId);
@@ -106,11 +133,11 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
-    // one partner's statement in this project as a PDF, in the user's language
     @GetMapping("/{id}/partners/{partnerId}/statement.pdf")
     public ResponseEntity<byte[]> partnerStatement(@PathVariable String id, @PathVariable String partnerId,
-                                                   @RequestParam(defaultValue = "ar") String lang) {
-        byte[] pdf = partnerStatementService.pdf(id, partnerId, lang);
+                                                   @RequestParam(defaultValue = "ar") String lang,
+                                                   @RequestParam(defaultValue = "false") boolean receipts) {
+        byte[] pdf = partnerStatementService.pdf(id, partnerId, lang, receipts);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
@@ -127,8 +154,9 @@ public class ProjectController {
 
     // the project report: money, sales, stock, clients and partners
     @GetMapping("/{id}/report.pdf")
-    public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang) {
-        return pdf(projectReportService.reportPdf(id, lang), ProjectReportService.fileName(id, "project"));
+    public ResponseEntity<byte[]> report(@PathVariable String id, @RequestParam(defaultValue = "ar") String lang,
+                                         @RequestParam(defaultValue = "false") boolean receipts) {
+        return pdf(projectReportService.reportPdf(id, lang, receipts), ProjectReportService.fileName(id, "project"));
     }
 
     private static ResponseEntity<byte[]> pdf(byte[] body, String fileName) {

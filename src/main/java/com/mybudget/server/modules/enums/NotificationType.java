@@ -22,5 +22,9 @@ public enum NotificationType {
     // the password was changed (in the settings or by a reset link)
     PASSWORD_CHANGED,
     // too many wrong passwords: logging in is locked for a while; params: minutes
-    ACCOUNT_LOCKED
+    ACCOUNT_LOCKED,
+    // a project client should pay tomorrow and still owes; params: name, project, amount ("1,200 USD + 300 SEK")
+    CLIENT_PAYMENT_DUE,
+    // a project client's due date was yesterday and he still owes; params: name, project, amount
+    CLIENT_PAYMENT_LATE
 }

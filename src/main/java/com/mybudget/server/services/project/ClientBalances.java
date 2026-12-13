@@ -40,7 +40,8 @@ public final class ClientBalances {
             List<ClientAmount> amounts = new ArrayList<>();
             byCurrency.forEach((currency, sums) ->
                     amounts.add(new ClientAmount(currency, round(sums[0]), round(sums[1]), round(sums[0] - sums[1]))));
-            result.add(new ClientBalance(client.getId(), client.getName(), client.getPhone(), client.getNotes(), amounts));
+            result.add(new ClientBalance(client.getId(), client.getName(), client.getPhone(), client.getNotes(), amounts,
+                    client.getDueDate(), client.getRemindedAt()));
         }
         return result;
     }

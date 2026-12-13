@@ -11,10 +11,12 @@ import com.mybudget.server.modules.enums.CashFlow;
 import com.mybudget.server.repositories.AccountRepository;
 import com.mybudget.server.repositories.DebtMovementRepository;
 import com.mybudget.server.repositories.ExpenseRepository;
+import com.mybudget.server.services.UploadServer;
 import com.mybudget.server.services.account.AccountBalances;
 import com.mybudget.server.services.account.AccountService;
 import com.mybudget.server.services.project.ProjectService;
 import com.mybudget.server.util.UserUtils;
+import com.mybudget.server.util.images.ImageFiles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,7 @@ public class ExpenseService {
     private final DebtMovementRepository debtMovementRepository;
     private final ReferenceNumbers referenceNumbers;
     private final ProjectService projectService;
+    private final UploadServer uploadServer;
 
     @Transactional
     public ExpenseResponse addExpense(ExpenseRequest expenseRequest) {
@@ -123,6 +126,7 @@ public class ExpenseService {
             accountService.revertCashFlow(oldTarget, oldCurrency, CashFlow.OUT, oldAmount);
         }
         accountService.applyCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
+        String oldImage = ImageFiles.filenameOf(expense.getImage());
         try {
             expense.setAccount(newAccount);
             expense.setAmount(newAmount);
@@ -138,7 +142,10 @@ public class ExpenseService {
             expense.setItemId(purchase.itemId());
             expense.setQuantity(purchase.quantity());
             expense.setCostAmount(purchase.costAmount());
-            return mapToExpenseResponse(expenseRepository.save(expense));
+            Expense saved = expenseRepository.save(expense);
+            // the photo that was taken off or replaced leaves the server
+            uploadServer.forget(ImageFiles.replaced(oldImage, saved.getImage()));
+            return mapToExpenseResponse(saved);
         } catch (RuntimeException e) {
             accountService.revertCashFlow(newAccount, newCurrency, CashFlow.OUT, newAmount);
             if (oldAccount != null) {
@@ -191,6 +198,7 @@ public class ExpenseService {
             accountService.revertCashFlow(expense.getAccount(), currencyOf(expense), CashFlow.OUT, expense.getAmount());
         }
         expenseRepository.delete(expense);
+        uploadServer.forget(ImageFiles.filenameOf(expense.getImage()));
         return "Expense deleted successfully";
     }
 
