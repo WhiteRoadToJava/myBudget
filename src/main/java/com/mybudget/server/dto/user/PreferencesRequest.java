@@ -12,5 +12,7 @@ public class PreferencesRequest {
     private String amountDisplay;
     // the projects feature: menu item and "Project" field in the forms; null = off
     private Boolean projectsEnabled;
+    // the look of the app: LIGHT, DARK or AUTO (follows the device); "" clears it
+    private String theme;
 
 }
