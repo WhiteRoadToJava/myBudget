@@ -32,19 +32,40 @@ public class TrustedDeviceService {
         this.emailService = emailService;
         this.emailTemplates = emailTemplates;
     }
-
-    // true when this browser's device cookie belongs to the user (and notes the visit)
-    public boolean isTrusted(String username, String rawDevice, String ip) {
-        if (rawDevice == null || rawDevice.isBlank()) return false;
+    // the id of the trusted device of this browser's cookie, when it is the user's (and notes
+    // the visit); null when this browser is not trusted for the user
+    public String findTrusted(String username, String rawDevice, String ip) {
+        if (rawDevice == null || rawDevice.isBlank()) return null;
         TrustedDevice device = mongoTemplate.findAndModify(
                 new Query(Criteria.where("deviceTokenHash").is(RefreshTokenRules.hash(rawDevice)).and("username").is(username)),
                 new Update().set("lastUsedAt", Instant.now()).set("lastIp", ip),
                 TrustedDevice.class);
-        return device != null;
+        return device == null ? null : device.getId();
     }
 
-    // the raw value for the device cookie
-    public String trust(String username, String userAgent, String ip) {
+    // the user's devices, the one used last first
+    public java.util.List<TrustedDevice> list(String username) {
+        Query query = new Query(Criteria.where("username").is(username))
+                .with(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "lastUsedAt"));
+        return mongoTemplate.find(query, TrustedDevice.class);
+    }
+
+    // this device is no longer trusted (the next sign-in there needs a code again)
+    public boolean forget(String username, String deviceId) {
+        return mongoTemplate.remove(
+                new Query(Criteria.where("id").is(deviceId).and("username").is(username)),
+                TrustedDevice.class).getDeletedCount() > 0;
+    }
+
+    // every device but this one (keepDeviceId null: all of them)
+    public void forgetAllExcept(String username, String keepDeviceId) {
+        Criteria criteria = Criteria.where("username").is(username);
+        if (keepDeviceId != null) criteria = criteria.and("id").ne(keepDeviceId);
+        mongoTemplate.remove(new Query(criteria), TrustedDevice.class);
+    }
+
+    // the new device's id and the raw value for its cookie
+    public Trusted trust(String username, String userAgent, String ip) {
         String raw = RefreshTokenRules.newRawToken();
         Instant now = Instant.now();
         TrustedDevice device = new TrustedDevice();
@@ -55,7 +76,10 @@ public class TrustedDeviceService {
         device.setCreatedAt(now);
         device.setLastUsedAt(now);
         mongoTemplate.insert(device);
-        return raw;
+        return new Trusted(device.getId(), raw);
+    }
+
+    public record Trusted(String id, String raw) {
     }
 
     // sends the code; the challengeId goes to the page

@@ -45,7 +45,8 @@ public class AuthService {
                 .orElse(false);
     }
 
-    public void updatePassword(PasswordRequest request){
+    // the user, for new tokens (the old ones stop working: passwordCreatedAt)
+    public User updatePassword(PasswordRequest request){
         User currentUser = userUtils.getCurrentAuthenticatedUser();
         if(!request.getNewPassword().equals(request.getConfirmPassword())){
             throw new ResourceNotFoundException("password is not match");
@@ -55,9 +56,9 @@ public class AuthService {
             throw  new ResourceNotFoundException("Password is not correct...");
         };
         currentUser.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        currentUser.setPasswordCreatedAt(java.time.Instant.now());
         userRepository.save(currentUser);
-        // every login ends: signed in again with the new password
-        refreshTokenService.revokeAll(currentUser.getUsername());
         notificationService.notify(currentUser, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
+        return currentUser;
     }
 }

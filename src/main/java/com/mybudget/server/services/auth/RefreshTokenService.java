@@ -56,8 +56,8 @@ public class RefreshTokenService {
         if (used == null) {
             throw new InvalidRefreshTokenException(RefreshTokenRules.Check.JUST_REPLACED);
         }
-        return new Rotation(token.getUsername(), issue(token.getUsername(), token.getFamilyId(), userAgent));
-    }
+        return new Rotation(token.getUsername(),
+                issue(token.getUsername(), token.getFamilyId(), userAgent, token.getDeviceId()), token.getDeviceId());    }
     // true when the raw token is this user's and not expired (even if already replaced):
     // the browser signed in as this user before
     public boolean belongsTo(String raw, String username) {
@@ -82,18 +82,52 @@ public class RefreshTokenService {
                 RefreshToken.class);
     }
 
-    private String issue(String username, String familyId, String userAgent) {
+    // a login from before devices were known gets its device
+    public void attachDevice(String raw, String deviceId) {
+        mongoTemplate.updateFirst(byHash(raw), new Update().set("deviceId", deviceId), RefreshToken.class);
+    }
+
+    // the login of this cookie (null when unknown), to keep it when the others end
+    public String familyOf(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        RefreshToken token = mongoTemplate.findOne(byHash(raw), RefreshToken.class);
+        return token == null ? null : token.getFamilyId();
+    }
+
+    // a device was signed out: its logins end
+    public void revokeDevice(String username, String deviceId) {
+        mongoTemplate.updateMulti(
+                new Query(Criteria.where("username").is(username).and("deviceId").is(deviceId).and("revokedAt").is(null)),
+                new Update().set("revokedAt", Instant.now()),
+                RefreshToken.class);
+    }
+
+    // every login of the user ends but this one (keepFamily null: all of them)
+    public void revokeAllExcept(String username, String keepFamily) {
+        Criteria criteria = Criteria.where("username").is(username).and("revokedAt").is(null);
+        if (keepFamily != null) criteria = criteria.and("familyId").ne(keepFamily);
+        mongoTemplate.updateMulti(new Query(criteria), new Update().set("revokedAt", Instant.now()), RefreshToken.class);
+    }
+
+    private String issue(String username, String familyId, String userAgent, String deviceId)  {
         String raw = RefreshTokenRules.newRawToken();
         Instant now = Instant.now();
         RefreshToken token = new RefreshToken();
         token.setTokenHash(RefreshTokenRules.hash(raw));
         token.setUsername(username);
         token.setFamilyId(familyId);
+        token.setDeviceId(deviceId);
         token.setUserAgent(userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300)));
         token.setCreatedAt(now);
         token.setExpiresAt(now.plus(lifetime));
         mongoTemplate.insert(token);
         return raw;
+    }
+
+
+    // the new token's raw value, for the cookie (a new login: a new family)
+    public String issue(String username, String userAgent, String deviceId) {
+        return issue(username, UUID.randomUUID().toString(), userAgent, deviceId);
     }
 
     private void revokeFamily(String familyId, Instant now) {
@@ -107,7 +141,7 @@ public class RefreshTokenService {
         return new Query(Criteria.where("tokenHash").is(RefreshTokenRules.hash(raw)));
     }
 
-    public record Rotation(String username, String raw) {
+    public record Rotation(String username, String raw, String deviceId) {
     }
 
     public static class InvalidRefreshTokenException extends RuntimeException {
