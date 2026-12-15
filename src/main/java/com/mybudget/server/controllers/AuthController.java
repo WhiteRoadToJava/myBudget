@@ -133,7 +133,8 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody AuthRequest authRequest, HttpServletRequest request,
                                    @CookieValue(name = AuthCookies.DEVICE, required = false) String deviceCookie,
-                                   @CookieValue(name = AuthCookies.REFRESH, required = false) String refreshCookie) {        long locked = loginAttempts.retryAfter(authRequest.getUsername(), System.currentTimeMillis());
+                                   @CookieValue(name = AuthCookies.REFRESH, required = false) String refreshCookie) {
+        long locked = loginAttempts.retryAfter(authRequest.getUsername(), System.currentTimeMillis());
         if (locked > 0) {
             return ResponseEntity
                     .status(HttpStatus.TOO_MANY_REQUESTS)

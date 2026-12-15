@@ -71,8 +71,7 @@ public class RelateLimitFilter extends OncePerRequestFilter {
      * client IP comes from a header. These headers can be forged by anyone who can reach port 8080
      * directly, so keep 8080 closed to the outside (only nginx / the tunnel should reach it).
      */
-    private static String clientIp(HttpServletRequest request) {
-        String cloudflare = request.getHeader("CF-Connecting-IP");
+    public static String clientIp(HttpServletRequest request) {        String cloudflare = request.getHeader("CF-Connecting-IP");
         if (cloudflare != null && !cloudflare.isBlank()) {
             return cloudflare.trim();
         }
