@@ -1,6 +1,7 @@
 package com.mybudget.server.dto.project;
 
 import com.mybudget.server.modules.project.ProjectItem;
+import com.mybudget.server.modules.project.ProjectWorker;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -32,6 +33,9 @@ public record ProjectResponse(
         List<SalesTotal> sales,
         long saleLines,
         // each item: bought, sold, left, average cost, profit, value of the stock left
-        List<ItemStock> stock
+        List<ItemStock> stock,
+        List<ProjectWorker> workers,
+        // each worker: due, paid, balance (in his currency), his months
+        List<WorkerBalance> workerBalances
 ) {
 }

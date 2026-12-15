@@ -43,5 +43,7 @@ public class Project {
     private List<ProjectPartner> partners = new ArrayList<>();
     // the people the project sells to (its own list) and what it sells
     private List<ProjectClient> clients = new ArrayList<>();
+    // the workers of the project (phase 5A: the owner manages them)
+    private List<ProjectWorker> workers = new ArrayList<>();
     private List<ProjectItem> items = new ArrayList<>();
 }
