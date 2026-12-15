@@ -6,6 +6,7 @@ import com.mybudget.server.modules.User;
 import com.mybudget.server.modules.enums.NotificationType;
 import com.mybudget.server.modules.enums.Role;
 import com.mybudget.server.repositories.UserRepository;
+import com.mybudget.server.services.auth.RefreshTokenService;
 import com.mybudget.server.services.notification.NotificationService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class AuthService {
     private final UserUtils userUtils;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final RefreshTokenService refreshTokenService;
 
     // register user
     public void registerUser(User user) {
@@ -43,7 +45,8 @@ public class AuthService {
                 .orElse(false);
     }
 
-    public void updatePassword(PasswordRequest request){
+    // the user, for new tokens (the old ones stop working: passwordCreatedAt)
+    public User updatePassword(PasswordRequest request){
         User currentUser = userUtils.getCurrentAuthenticatedUser();
         if(!request.getNewPassword().equals(request.getConfirmPassword())){
             throw new ResourceNotFoundException("password is not match");
@@ -53,7 +56,9 @@ public class AuthService {
             throw  new ResourceNotFoundException("Password is not correct...");
         };
         currentUser.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        currentUser.setPasswordCreatedAt(java.time.Instant.now());
         userRepository.save(currentUser);
         notificationService.notify(currentUser, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
+        return currentUser;
     }
 }

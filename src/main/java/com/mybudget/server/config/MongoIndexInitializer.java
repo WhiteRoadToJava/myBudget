@@ -1,10 +1,6 @@
 package com.mybudget.server.config;
 
-import com.mybudget.server.modules.IdempotencyRecord;
-import com.mybudget.server.modules.PushSubscription;
-import com.mybudget.server.modules.Notification;
-import com.mybudget.server.modules.User;
-import com.mybudget.server.modules.VerificationToken;
+import com.mybudget.server.modules.*;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +38,18 @@ public class MongoIndexInitializer {
         // the devices that get notifications on the phone: one per endpoint, found by user
         ensure(PushSubscription.class, new Index().on("endpoint", Sort.Direction.ASC).unique());
         ensure(PushSubscription.class, new Index().on("userId", Sort.Direction.ASC));
+        // refresh tokens: found by their hash, ended by login (family) or by user, deleted when expired
+        ensure(RefreshToken.class, new Index().on("tokenHash", Sort.Direction.ASC).unique());
+        ensure(RefreshToken.class, new Index().on("familyId", Sort.Direction.ASC));
+        ensure(RefreshToken.class, new Index().on("username", Sort.Direction.ASC));
+        ensure(RefreshToken.class, new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
+        // trusted browsers: found by their cookie's hash; deleted a year after the last use
+        ensure(TrustedDevice.class, new Index().on("deviceTokenHash", Sort.Direction.ASC).unique());
+        ensure(TrustedDevice.class, new Index().on("username", Sort.Direction.ASC));
+        ensure(TrustedDevice.class, new Index().on("lastUsedAt", Sort.Direction.ASC).expire(365, java.util.concurrent.TimeUnit.DAYS));
+        // new-device codes: found by challengeId, deleted when expired
+        ensure(DeviceChallenge.class, new Index().on("challengeId", Sort.Direction.ASC).unique());
+        ensure(DeviceChallenge.class, new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
     }
 
     private void ensure(Class<?> type, Index index){

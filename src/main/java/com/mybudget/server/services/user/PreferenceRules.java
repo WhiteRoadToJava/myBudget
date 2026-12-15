@@ -8,6 +8,7 @@ public class PreferenceRules {
     public static final Set<String> LANGUAGES = Set.of("ar", "en", "sv");
     public static final Set<String> FIRST_DAYS = Set.of("SATURDAY", "SUNDAY", "MONDAY");
     public static final Set<String> AMOUNT_DISPLAYS = Set.of("CODE", "SYMBOL");
+    public static final Set<String> THEMES = Set.of("LIGHT", "DARK", "AUTO");
     public static String language(String value){
         String code = clean(value);
         if (code == null) return null;
@@ -47,6 +48,16 @@ public class PreferenceRules {
             throw new IllegalArgumentException("Amounts are shown with the CODE or the SYMBOL");
         }
         return display;
+    }
+
+    public static String theme(String value) {
+        String theme = clean(value);
+        if (theme == null) return null;
+        theme = theme.toUpperCase(Locale.ROOT);
+        if (!THEMES.contains(theme)) {
+            throw new IllegalArgumentException("The theme is LIGHT, DARK or AUTO");
+        }
+        return theme;
     }
 
     private static String clean(String value){

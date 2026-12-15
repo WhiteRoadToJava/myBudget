@@ -6,6 +6,8 @@ public record PreferencesResponse(
         String firstDayOfWeek,
         String defaultAccountId,
         String amountDisplay,
-        boolean projectsEnabled
+        boolean projectsEnabled,
+        String theme,
+        boolean newDeviceApproval
 ) {
 }

@@ -15,6 +15,8 @@ public class AuthRequest {
     // the Turnstile token from the page; checked only when needed
     private String captchaToken;
 
+    // the page's language, for the email with the new-device code
+    private String language;
 
     public AuthRequest(String username, String password) {
         this.username = username;
@@ -37,4 +39,12 @@ public class AuthRequest {
         this.captchaToken = captchaToken;
     }
 
+
+    public String getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
+    }
 }

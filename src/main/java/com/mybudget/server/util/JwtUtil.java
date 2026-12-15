@@ -21,8 +21,8 @@ public class JwtUtil {
     @Value("${jwt.secret}")
     private String jwtSecret;
 
-
-    @Value("${jwt.expirationMs}")
+    // the access token is short (15 minutes by default): a new one comes from /api/auth/refresh
+    @Value("${jwt.access-expiration-ms:900000}")
     private int jwtExpirationMs;
 
 

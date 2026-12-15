@@ -91,6 +91,45 @@ public class EmailTemplates {
         return (l.equals("ar") || l.equals("sv")) ? l : "en";
     }
 
+    // the 6-digit code for a sign-in from a new browser (no link: typed on the sign-in page)
+    public Mail deviceCode(String lang, String firstName, String code, String deviceName) {
+        String device = deviceName == null ? "" : HtmlUtils.htmlEscape(deviceName);
+        Texts t = switch (normalize(lang)) {
+            case "ar" -> new Texts(
+                    "رمز الدخول إلى MyBudget: " + code,
+                    "مرحباً",
+                    "طلبنا هذا الرمز لأن أحداً أدخل كلمة مرورك الصحيحة من جهاز جديد (" + device + "). اكتب الرمز في صفحة الدخول:",
+                    code,
+                    "الرمز صالح لمدة 10 دقائق. إذا لم تكن أنت، فلا تعطِ الرمز لأحد، وغيّر كلمة مرورك فوراً من «نسيت كلمة المرور».");
+            case "sv" -> new Texts(
+                    "Din MyBudget-kod: " + code,
+                    "Hej",
+                    "Någon angav ditt rätta lösenord från en ny enhet (" + device + "). Skriv koden på inloggningssidan:",
+                    code,
+                    "Koden gäller i 10 minuter. Om det inte var du: ge inte koden till någon och byt lösenord direkt via \"Glömt lösenord\".");
+            default -> new Texts(
+                    "Your MyBudget sign-in code: " + code,
+                    "Hi",
+                    "Someone entered your correct password on a new device (" + device + "). Type this code on the sign-in page:",
+                    code,
+                    "The code expires in 10 minutes. If this wasn't you, don't share the code and change your password now with \"Forgot password\".");
+        };
+        return new Mail(t.subject(), codeLayout(normalize(lang), firstName, t));
+    }
+
+    private static String codeLayout(String lang, String firstName, Texts t) {
+        String dir = "ar".equals(lang) ? "rtl" : "ltr";
+        String name = (firstName == null || firstName.isBlank()) ? "" : " " + HtmlUtils.htmlEscape(firstName.trim());
+        return """
+                <div dir="%s" style="font-family:Segoe UI,Tahoma,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1c2420;line-height:1.7">
+                  <h2 style="color:#1f6f5c;margin:0 0 16px">MyBudget</h2>
+                  <p>%s%s,</p>
+                  <p>%s</p>
+                  <p dir="ltr" style="margin:24px 0;font-size:32px;font-weight:bold;letter-spacing:8px;color:#1f6f5c;text-align:center">%s</p>
+                  <p style="color:#5b665f;font-size:14px">%s</p>
+                </div>
+                """.formatted(dir, t.greeting(), name, t.body(), t.button(), t.footer());
+    }
     private static String layout(String lang, String firstName, Texts t, String link) {
         String dir = "ar".equals(lang) ? "rtl" : "ltr";
         String name = (firstName == null || firstName.isBlank()) ? "" : " " + HtmlUtils.htmlEscape(firstName.trim());

@@ -22,7 +22,7 @@ import com.mybudget.server.util.JwtUtil;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.Cookie;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -52,15 +52,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             jwt = bearerToken.substring(7);
         }
 
-        // if jwt is not in header, try to get it from cookie
-        if (jwt == null && request.getCookies() != null) {
-            for (Cookie cookie : request.getCookies()) {
-                if ("jwt".equals(cookie.getName())) {
-                    jwt = cookie.getValue();
-                    break;
-                }
-            }
-        }
+        // Only the Authorization header: a cookie would be sent by the browser on requests
+        // that another site starts (CSRF). The refresh cookie is read only by /api/auth/refresh.
 
         // if we have a jwt and the user is not authenticated
         if (jwt != null && SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -118,6 +111,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/auth/register",
             "/api/auth/activate",
             "/api/auth/forgot-password",
-            "/api/auth/reset-password"
+            "/api/auth/reset-password",
+            // an expired access token may still be sent with these: they must not answer 401 here
+            "/api/auth/refresh",
+            "/api/auth/logout",
+            "/api/auth/verify-device",
+            "/api/auth/resend-device-code"
     );
 }
