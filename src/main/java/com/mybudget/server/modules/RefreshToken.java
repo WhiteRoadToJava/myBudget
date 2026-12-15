@@ -18,6 +18,8 @@ public class RefreshToken {
     private String tokenHash;
     private String username;
     private String familyId;
+    // the trusted device this login belongs to: signing that device out ends the login
+    private String deviceId;
     // the browser that signed in, for the future "my devices" page
     private String userAgent;
     private Instant createdAt;

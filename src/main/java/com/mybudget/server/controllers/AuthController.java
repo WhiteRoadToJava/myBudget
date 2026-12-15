@@ -169,18 +169,20 @@ public class AuthController {
             // a browser the user never approved: the right password is not enough, a code
             // goes to the email. A browser that already has this user's refresh cookie was
             // signed in before this check existed: it is trusted without a code.
-            String newDevice = null;
-            if (needsDeviceApproval(user) && !trustedDeviceService.isTrusted(user.getUsername(), deviceCookie, ip)) {
-                if (!refreshTokenService.belongsTo(refreshCookie, user.getUsername())) {
-                    String challengeId = trustedDeviceService.startChallenge(user, userAgent, ip, authRequest.getLanguage());
-                    return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
-                            "code", "DEVICE_APPROVAL_REQUIRED",
-                            "challengeId", challengeId,
-                            "email", com.mybudget.server.services.auth.DeviceRules.maskEmail(user.getUsername())));
-                }
-                newDevice = trustedDeviceService.trust(user.getUsername(), userAgent, ip);
+            // With the check off, the browser is trusted at once (so it is in "my devices").
+            String deviceId = trustedDeviceService.findTrusted(user.getUsername(), deviceCookie, ip);
+            if (deviceId != null) {
+                return signedIn(user, userAgent, deviceId, null);
             }
-            return signedIn(user, userAgent, newDevice);
+            if (needsDeviceApproval(user) && !refreshTokenService.belongsTo(refreshCookie, user.getUsername())) {
+                String challengeId = trustedDeviceService.startChallenge(user, userAgent, ip, authRequest.getLanguage());
+                return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                        "code", "DEVICE_APPROVAL_REQUIRED",
+                        "challengeId", challengeId,
+                        "email", com.mybudget.server.services.auth.DeviceRules.maskEmail(user.getUsername())));
+            }
+            TrustedDeviceService.Trusted trusted = trustedDeviceService.trust(user.getUsername(), userAgent, ip);
+            return signedIn(user, userAgent, trusted.id(), trusted.raw());
 
             // return response with cookie-header and body
         } catch (DisabledException e) {
@@ -230,12 +232,18 @@ public class AuthController {
                     user.getUsername(), "", java.util.List.of()));
             ResponseEntity.BodyBuilder answer = ResponseEntity.ok()
                     .header(HttpHeaders.SET_COOKIE, AuthCookies.refresh(rotation.raw(), refreshTokenService.lifetime(), secureCookies).toString());
-            // signed in before trusted devices existed: this browser is trusted now, without a code
+            // signed in before trusted devices existed: this browser is trusted now, without a code,
+            // and the login is tied to it (signing the device out ends the login)
             String ip = RelateLimitFilter.clientIp(request);
-            if (!trustedDeviceService.isTrusted(user.getUsername(), deviceCookie, ip)) {
-                String device = trustedDeviceService.trust(user.getUsername(), request.getHeader(HttpHeaders.USER_AGENT), ip);
+            String deviceId = trustedDeviceService.findTrusted(user.getUsername(), deviceCookie, ip);
+            if (deviceId == null) {
+                TrustedDeviceService.Trusted trusted = trustedDeviceService.trust(user.getUsername(), request.getHeader(HttpHeaders.USER_AGENT), ip);
+                deviceId = trusted.id();
                 answer.header(HttpHeaders.SET_COOKIE,
-                        AuthCookies.device(device, TrustedDeviceService.DEVICE_LIFETIME, secureCookies).toString());
+                        AuthCookies.device(trusted.raw(), TrustedDeviceService.DEVICE_LIFETIME, secureCookies).toString());
+            }
+            if (!deviceId.equals(rotation.deviceId())) {
+                refreshTokenService.attachDevice(rotation.raw(), deviceId);
             }
             return answer.body(new AuthResponse(jwt, user.getUsername(), user.getRoles()));
         } catch (RefreshTokenService.InvalidRefreshTokenException e) {
@@ -269,8 +277,8 @@ public class AuthController {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("code", "ACCOUNT_DISABLED"));
             }
             String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
-            String device = trustedDeviceService.trust(username, userAgent, RelateLimitFilter.clientIp(request));
-            return signedIn(user, userAgent, device);
+            TrustedDeviceService.Trusted trusted = trustedDeviceService.trust(username, userAgent, RelateLimitFilter.clientIp(request));
+            return signedIn(user, userAgent, trusted.id(), trusted.raw());
         } catch (TrustedDeviceService.DeviceCodeException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("code", "DEVICE_CODE_" + e.getReason().name()));
         }
@@ -295,12 +303,12 @@ public class AuthController {
     }
 
     // the answer of a finished sign-in: a short access token in the body (kept in the page's
-    // memory, sent as Bearer), a long refresh token in an HttpOnly cookie to get the next ones,
-    // and the device cookie when this browser was just trusted
-    private ResponseEntity<?> signedIn(User user, String userAgent, String newDevice) {
+    // memory, sent as Bearer), a long refresh token in an HttpOnly cookie to get the next ones
+    // (tied to the device), and the device cookie when this browser was just trusted
+    private ResponseEntity<?> signedIn(User user, String userAgent, String deviceId, String newDevice) {
         String jwt = jwtUtil.generateToken(new org.springframework.security.core.userdetails.User(
                 user.getUsername(), "", java.util.List.of()));
-        String refresh = refreshTokenService.issue(user.getUsername(), userAgent);
+        String refresh = refreshTokenService.issue(user.getUsername(), userAgent, deviceId);
         ResponseEntity.BodyBuilder answer = ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, AuthCookies.refresh(refresh, refreshTokenService.lifetime(), secureCookies).toString())
                 .header(HttpHeaders.SET_COOKIE, AuthCookies.clearOldJwt(secureCookies).toString());
@@ -348,10 +356,18 @@ public class AuthController {
     }
 
 
+    // The other devices are signed out (and must use a code again); this one stays signed in
+    // with new tokens, because the tokens from before the change no longer work.
     @PostMapping("/update-password")
-    public ResponseEntity<?> updatePassord(@Valid @RequestBody PasswordRequest requset) {
-        authService.updatePassword(requset);
-        return ResponseEntity.ok("Password updated successfully");
+    public ResponseEntity<?> updatePassord(@Valid @RequestBody PasswordRequest requset,
+                                           @CookieValue(name = AuthCookies.DEVICE, required = false) String deviceCookie,
+                                           HttpServletRequest request) {
+        User user = authService.updatePassword(requset);
+        String ip = RelateLimitFilter.clientIp(request);
+        String deviceId = trustedDeviceService.findTrusted(user.getUsername(), deviceCookie, ip);
+        refreshTokenService.revokeAllExcept(user.getUsername(), null);
+        trustedDeviceService.forgetAllExcept(user.getUsername(), deviceId);
+        return signedIn(user, request.getHeader(HttpHeaders.USER_AGENT), deviceId, null);
     }
 
 

@@ -36,6 +36,7 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
     private final RefreshTokenService refreshTokenService;
+    private final TrustedDeviceService trustedDeviceService;
 
     @Value("${app.frontend.path}")
     private String frontendUrl;
@@ -70,6 +71,8 @@ public class PasswordResetService {
         userRepository.save(user);
         // whoever knew the old password is signed out everywhere
         refreshTokenService.revokeAll(user.getUsername());
+        // and every device needs the code again
+        trustedDeviceService.forgetAllExcept(user.getUsername(), null);
         notificationService.notify(user, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
     }
 }
