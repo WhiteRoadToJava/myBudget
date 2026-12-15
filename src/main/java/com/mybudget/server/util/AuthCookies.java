@@ -12,11 +12,24 @@ public final class AuthCookies {
     public static final String OLD_JWT = "jwt";
     public static final String PATH = "/api/auth";
 
+    // a browser the user approved with the emailed code (one year)
+    public static final String DEVICE = "device";
+
     private AuthCookies() {
     }
 
     public static ResponseCookie refresh(String raw, Duration lifetime, boolean secure) {
         return ResponseCookie.from(REFRESH, raw)
+                .httpOnly(true)
+                .secure(secure)
+                .path(PATH)
+                .maxAge(lifetime)
+                .sameSite("Strict")
+                .build();
+    }
+
+    public static ResponseCookie device(String raw, Duration lifetime, boolean secure) {
+        return ResponseCookie.from(DEVICE, raw)
                 .httpOnly(true)
                 .secure(secure)
                 .path(PATH)

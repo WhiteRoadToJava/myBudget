@@ -55,6 +55,9 @@ public class PreferencesService {
         if (request.getProjectsEnabled() != null) {
             preferences.setProjectsEnabled(request.getProjectsEnabled());
         }
+        if (request.getNewDeviceApproval() != null) {
+            preferences.setNewDeviceApproval(request.getNewDeviceApproval());
+        }
         authenticatedUser.setPreferences(preferences);
         return toResponse(userRepository.save(authenticatedUser));
     }
@@ -78,13 +81,14 @@ public class PreferencesService {
     private PreferencesResponse toResponse(User user) {
         UserPreferences p = user.getPreferences();
         if (p == null) {
-            return new PreferencesResponse(null, null, null, null, null, false, null);
+            return new PreferencesResponse(null, null, null, null, null, false, null, true);
         }
         String accountId = p.getDefaultAccountId() != null
                 && isUsable(accountRepository.findByIdAndUser(p.getDefaultAccountId(), user))
                 ? p.getDefaultAccountId() : null;
         return new PreferencesResponse(p.getLanguage(), p.getBaseCurrency(), p.getFirstDayOfWeek(), accountId,
-                p.getAmountDisplay(), Boolean.TRUE.equals(p.getProjectsEnabled()), p.getTheme());
+                p.getAmountDisplay(), Boolean.TRUE.equals(p.getProjectsEnabled()), p.getTheme(),
+                !Boolean.FALSE.equals(p.getNewDeviceApproval()));
     }
 
     private boolean isUsable(Account account) {

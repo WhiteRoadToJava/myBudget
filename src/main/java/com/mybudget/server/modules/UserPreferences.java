@@ -18,4 +18,6 @@ public class UserPreferences {
     private Boolean projectsEnabled;
     // the look of the app: LIGHT, DARK or AUTO (follows the device); null = not chosen yet
     private String theme;
+    // a sign-in from a new browser needs the emailed code; null = on (the default)
+    private Boolean newDeviceApproval;
 }

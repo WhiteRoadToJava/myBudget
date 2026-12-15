@@ -28,7 +28,10 @@ public class RelateLimitFilter extends OncePerRequestFilter {
             "/api/auth/activate", new Rule(10, 15 * MINUTE),
             "/api/auth/reset-password", new Rule(10, 15 * MINUTE),
             // every open tab refreshes about every 15 minutes; this stops guessing
-            "/api/auth/refresh", new Rule(30, MINUTE)
+            "/api/auth/refresh", new Rule(30, MINUTE),
+            // the 6-digit code: 5 tries per sign-in, and this per IP against guessing
+            "/api/auth/verify-device", new Rule(10, 15 * MINUTE),
+            "/api/auth/resend-device-code", new Rule(5, 15 * MINUTE)
     );
 
     private final SlidingWindowLimiter limiter = new SlidingWindowLimiter();
@@ -68,8 +71,7 @@ public class RelateLimitFilter extends OncePerRequestFilter {
      * client IP comes from a header. These headers can be forged by anyone who can reach port 8080
      * directly, so keep 8080 closed to the outside (only nginx / the tunnel should reach it).
      */
-    private static String clientIp(HttpServletRequest request) {
-        String cloudflare = request.getHeader("CF-Connecting-IP");
+    public static String clientIp(HttpServletRequest request) {        String cloudflare = request.getHeader("CF-Connecting-IP");
         if (cloudflare != null && !cloudflare.isBlank()) {
             return cloudflare.trim();
         }
