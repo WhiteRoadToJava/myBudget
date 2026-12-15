@@ -15,7 +15,6 @@ import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
@@ -48,7 +47,7 @@ public class ProjectAttendanceService {
         ProjectWorker worker = project.getWorkers() == null ? null : project.getWorkers().stream()
                 .filter(w -> w.getId().equals(request.getWorkerId())).findFirst().orElse(null);
         if (worker == null) throw new IllegalArgumentException("Unknown worker");
-        WorkerRules.Day day = WorkerRules.day(request, worker, LocalDate.now());
+        WorkerRules.Day day = WorkerRules.day(request, worker, WorkerRules.today());
         ProjectAttendance row = attendanceRepository
                 .findByUserAndProjectIdAndWorkerIdAndDate(user, projectId, worker.getId(), request.getDate())
                 .orElse(null);

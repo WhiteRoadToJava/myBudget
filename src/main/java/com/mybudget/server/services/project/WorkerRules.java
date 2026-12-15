@@ -6,6 +6,7 @@ import com.mybudget.server.modules.project.ProjectWorker;
 import com.mybudget.server.modules.project.WorkerJob;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -27,7 +28,15 @@ public final class WorkerRules {
     private static final int NOTES_MAX = 500;
     private static final int JOB_MAX = 200;
 
+    // the app's day (as the statements and the schedules): the server runs in UTC, so
+    // LocalDate.now() would refuse "today" for a user east of UTC after midnight
+    public static final ZoneId ZONE = ZoneId.of("Asia/Damascus");
+
     private WorkerRules() {
+    }
+
+    public static LocalDate today() {
+        return LocalDate.now(ZONE);
     }
 
     public static List<ProjectWorker> workers(List<WorkerRequest> requested) {

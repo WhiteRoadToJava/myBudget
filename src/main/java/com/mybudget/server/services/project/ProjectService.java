@@ -23,7 +23,6 @@ import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -517,6 +516,6 @@ public class ProjectService {
                 linked.sold.size(),
                 stock,
                 p.getWorkers() == null ? List.of() : p.getWorkers(),
-                WorkerWages.of(p.getWorkers(), linked.days, linked.workerPayments, LocalDate.now()));
+                WorkerWages.of(p.getWorkers(), linked.days, linked.workerPayments, WorkerRules.today()));
     }
 }
