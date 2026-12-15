@@ -114,6 +114,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/auth/reset-password",
             // an expired access token may still be sent with these: they must not answer 401 here
             "/api/auth/refresh",
-            "/api/auth/logout"
+            "/api/auth/logout",
+            "/api/auth/verify-device",
+            "/api/auth/resend-device-code"
     );
 }

@@ -14,5 +14,7 @@ public class PreferencesRequest {
     private Boolean projectsEnabled;
     // the look of the app: LIGHT, DARK or AUTO (follows the device); "" clears it
     private String theme;
+    // on/off: the emailed code for a sign-in from a new browser
+    private Boolean newDeviceApproval;
 
 }

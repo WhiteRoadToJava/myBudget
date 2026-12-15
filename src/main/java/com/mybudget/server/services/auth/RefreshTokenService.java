@@ -58,6 +58,14 @@ public class RefreshTokenService {
         }
         return new Rotation(token.getUsername(), issue(token.getUsername(), token.getFamilyId(), userAgent));
     }
+    // true when the raw token is this user's and not expired (even if already replaced):
+    // the browser signed in as this user before
+    public boolean belongsTo(String raw, String username) {
+        if (raw == null || raw.isBlank()) return false;
+        return mongoTemplate.exists(
+                byHash(raw).addCriteria(Criteria.where("username").is(username).and("expiresAt").gt(Instant.now())),
+                RefreshToken.class);
+    }
 
     // logout: this login ends (the whole family, so an older copy can't be used either)
     public void revoke(String raw) {

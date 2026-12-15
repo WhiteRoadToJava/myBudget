@@ -82,6 +82,8 @@ public class UserDeletionService {
         deleted.put("idempotencyKeys", remove(new Query(Criteria.where("username").is(user.getUsername())), IdempotencyRecord.class));
         deleted.put("verificationTokens", remove(new Query(Criteria.where("username").is(user.getUsername())), VerificationToken.class));
         deleted.put("refreshTokens", remove(new Query(Criteria.where("username").is(user.getUsername())), RefreshToken.class));
+        deleted.put("trustedDevices", remove(new Query(Criteria.where("username").is(user.getUsername())), TrustedDevice.class));
+        deleted.put("deviceChallenges", remove(new Query(Criteria.where("username").is(user.getUsername())), DeviceChallenge.class));
         mongoTemplate.remove(user);
         deleted.put("users", 1L);
 

@@ -7,6 +7,7 @@ public record PreferencesResponse(
         String defaultAccountId,
         String amountDisplay,
         boolean projectsEnabled,
-        String theme
+        String theme,
+        boolean newDeviceApproval
 ) {
 }

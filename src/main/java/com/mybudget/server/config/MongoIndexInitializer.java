@@ -43,6 +43,13 @@ public class MongoIndexInitializer {
         ensure(RefreshToken.class, new Index().on("familyId", Sort.Direction.ASC));
         ensure(RefreshToken.class, new Index().on("username", Sort.Direction.ASC));
         ensure(RefreshToken.class, new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
+        // trusted browsers: found by their cookie's hash; deleted a year after the last use
+        ensure(TrustedDevice.class, new Index().on("deviceTokenHash", Sort.Direction.ASC).unique());
+        ensure(TrustedDevice.class, new Index().on("username", Sort.Direction.ASC));
+        ensure(TrustedDevice.class, new Index().on("lastUsedAt", Sort.Direction.ASC).expire(365, java.util.concurrent.TimeUnit.DAYS));
+        // new-device codes: found by challengeId, deleted when expired
+        ensure(DeviceChallenge.class, new Index().on("challengeId", Sort.Direction.ASC).unique());
+        ensure(DeviceChallenge.class, new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
     }
 
     private void ensure(Class<?> type, Index index){
