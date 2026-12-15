@@ -33,4 +33,6 @@ public class ExpenseRequest {
     private String itemId;
     private Double quantity;
     private Double costAmount;
+    private String workerId;
+    private Double settledAmount;
 }

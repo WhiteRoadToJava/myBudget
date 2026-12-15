@@ -28,5 +28,10 @@ public class ExpenseResponse {
     private String itemId;
     private Double quantity;
     private Double costAmount;
+    // a payment to a worker of the project, and how much of his wage it settles in his
+    // currency (the amount itself when paid in his currency)
+    private String workerId;
+    private Double settledAmount;
+    private String settledCurrency;
 
 }

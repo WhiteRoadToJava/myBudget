@@ -8,6 +8,7 @@ import com.mybudget.server.dto.project.PartnerRequest;
 import com.mybudget.server.dto.project.ProjectRequest;
 import com.mybudget.server.dto.project.ProjectResponse;
 import com.mybudget.server.dto.project.ProjectTotal;
+import com.mybudget.server.dto.project.WorkerRequest;
 import com.mybudget.server.exeptions.ConflictException;
 import com.mybudget.server.exeptions.ResourceNotFoundException;
 import com.mybudget.server.modules.*;
@@ -22,6 +23,7 @@ import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -38,6 +40,7 @@ public class ProjectService {
     private final AccountRepository accountRepository;
     private final ProjectSaleRepository saleRepository;
     private final ProjectSettlementRepository settlementRepository;
+    private final ProjectAttendanceRepository attendanceRepository;
 
     // ---------- read ----------
 
@@ -69,7 +72,8 @@ public class ProjectService {
 
     public ProjectResponse create(ProjectRequest request) {
         User user = userUtils.getCurrentAuthenticatedUser();
-        Quotas.check(user, "projects", projectRepository.countByUser(user));        Project project = new Project();
+        Quotas.check(user, "projects", projectRepository.countByUser(user));
+        Project project = new Project();
         project.setUser(user);
         project.setStatus(ProjectStatus.ACTIVE);
         fill(project, request);
@@ -100,6 +104,8 @@ public class ProjectService {
         if (linked.rows > 0 || !linked.sold.isEmpty()) {
             throw new ConflictException("The project has transactions: close it instead");
         }
+        // the days of its workers go with it (they move no money)
+        attendanceRepository.deleteByUserAndProjectId(user, id);
         projectRepository.delete(project);
     }
 
@@ -258,6 +264,48 @@ public class ProjectService {
         return new Settled(Math.round(requestedAmount * 100.0) / 100.0, currencyCatalog.requireEnabled(requestedCurrency));
     }
 
+    // ---------- workers ----------
+
+    // the whole workers list at once; a worker with days or payments cannot be removed
+    // (he can be ended with an end date instead)
+    public ProjectResponse updateWorkers(String id, List<WorkerRequest> requested) {
+        User user = userUtils.getCurrentAuthenticatedUser();
+        Project project = owned(id, user);
+        List<ProjectWorker> workers = WorkerRules.workers(requested);
+        workers.forEach(w -> w.setCurrency(currencyCatalog.requireEnabled(w.getCurrency())));
+        Linked linked = linkedTo(id, user);
+        Set<String> kept = workers.stream().map(ProjectWorker::getId).collect(Collectors.toSet());
+        for (String used : linked.workerIds) {
+            if (!kept.contains(used)) {
+                throw new ConflictException("A worker with days or payments cannot be removed: give him an end date");
+            }
+        }
+        project.setWorkers(workers);
+        return toResponse(projectRepository.save(project), linked);
+    }
+
+    // the worker on an expense and how much of his wage it settles (in his currency)
+    public record WorkerPay(String workerId, Double settledAmount, String settledCurrency) {
+    }
+
+    // no worker = an ordinary cost. In the worker's currency the payment settles its amount;
+    // in another currency the user gives how much of the wage it settles (the exchange rate).
+    public WorkerPay workerPayFor(String projectId, String workerId, Double settledAmount,
+                                  double amount, String currency, User user) {
+        if (workerId == null || workerId.isBlank()) return new WorkerPay(null, null, null);
+        if (projectId == null) throw new IllegalArgumentException("A worker needs a project");
+        String id = workerId.trim();
+        Project project = owned(projectId, user);
+        ProjectWorker worker = project.getWorkers() == null ? null
+                : project.getWorkers().stream().filter(w -> id.equals(w.getId())).findFirst().orElse(null);
+        if (worker == null) throw new IllegalArgumentException("Unknown worker");
+        if (worker.getCurrency().equalsIgnoreCase(currency)) return new WorkerPay(id, amount, worker.getCurrency());
+        if (settledAmount == null || settledAmount.isNaN() || settledAmount.isInfinite() || settledAmount <= 0) {
+            throw new IllegalArgumentException("How much of the wage does this payment settle in " + worker.getCurrency() + "?");
+        }
+        return new WorkerPay(id, Math.round(settledAmount * 100.0) / 100.0, worker.getCurrency());
+    }
+
     // ---------- stock ----------
 
     // stock bought by an expense; no item = an ordinary cost
@@ -331,6 +379,9 @@ public class ProjectService {
         private final Set<String> itemIds = new HashSet<>();
         private final List<ItemStocks.Bought> bought = new ArrayList<>();
         private final List<ItemStocks.SoldUnits> soldUnits = new ArrayList<>();
+        private final Set<String> workerIds = new HashSet<>();
+        private final List<WorkerWages.Day> days = new ArrayList<>();
+        private final List<WorkerWages.Payment> workerPayments = new ArrayList<>();
         private long rows;
 
 
@@ -378,6 +429,14 @@ public class ProjectService {
 
         void add(Expense expense) {
             add(flowOf(expense));
+            // a payment to a worker: it settles part of his wage
+            if (expense.getWorkerId() != null) {
+                workerIds.add(expense.getWorkerId());
+                workerPayments.add(new WorkerWages.Payment(expense.getWorkerId(),
+                        expense.getSettledCurrency() == null ? expense.getCurrency() : expense.getSettledCurrency(),
+                        expense.getSettledAmount() == null ? expense.getAmount() : expense.getSettledAmount(),
+                        Boolean.TRUE.equals(expense.getCancelled())));
+            }
             // a cost the partner paid himself: his capital
             partner(expense.getPartnerId(), expense.getCurrency(), expense.getAmount(), true, expense.getCancelled());
             // stock bought for an item
@@ -418,6 +477,10 @@ public class ProjectService {
         transferRepository.findAllByUserAndProjectId(user, projectId).forEach(linked::add);
         saleRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
         settlementRepository.findByUserAndProjectIdOrderByDateDesc(user, projectId).forEach(linked::add);
+        attendanceRepository.findByUserAndProjectId(user, projectId).forEach(a -> {
+            linked.workerIds.add(a.getWorkerId());
+            linked.days.add(new WorkerWages.Day(a.getWorkerId(), a.getDate(), a.isPaid()));
+        });
         return linked;
     }
 
@@ -452,6 +515,8 @@ public class ProjectService {
                 p.getItems() == null ? List.of() : p.getItems(),
                 SalesTotals.of(linked.sold, linked.paid, totals, stock, linked.bought),
                 linked.sold.size(),
-                stock);
+                stock,
+                p.getWorkers() == null ? List.of() : p.getWorkers(),
+                WorkerWages.of(p.getWorkers(), linked.days, linked.workerPayments, LocalDate.now()));
     }
 }
