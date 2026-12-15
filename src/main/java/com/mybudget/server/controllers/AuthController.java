@@ -23,7 +23,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
+import com.mybudget.server.services.auth.RefreshTokenService;
+import com.mybudget.server.util.AuthCookies;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -60,6 +65,16 @@ public class AuthController {
     private final LoginAttempts loginAttempts = new LoginAttempts();
     private final TurnstileVerifier turnstileVerifier;
     private final NotificationService notificationService;
+    private final RefreshTokenService refreshTokenService;
+
+    // false only on a local http:// setup; production is https
+    @Value("${app.auth.cookie-secure:true}")
+    private boolean secureCookies;
+
+    // /refresh needs this header: a form or a link from another site can't send it,
+    // and another site's script can't either (CORS allows only our frontend)
+    public static final String CSRF_HEADER = "X-Requested-With";
+    public static final String CSRF_VALUE = "MyBudget";
 
     @PostMapping("register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest registerRequest) {
@@ -113,7 +128,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest authRequest, HttpServletResponse response) {
+    public ResponseEntity<?> login(@Valid @RequestBody AuthRequest authRequest, HttpServletRequest request) {
         long locked = loginAttempts.retryAfter(authRequest.getUsername(), System.currentTimeMillis());
         if (locked > 0) {
             return ResponseEntity
@@ -143,15 +158,10 @@ public class AuthController {
             // get UserDetails
             UserDetails userDetails = (UserDetails) authentication.getPrincipal();
 
-            // generate JWT token
+            // a short access token in the body (kept in the page's memory, sent as Bearer),
+            // and a long refresh token in an HttpOnly cookie to get the next ones
             String jwt = jwtUtil.generateToken(userDetails);
-            ResponseCookie jwtCookie = ResponseCookie.from("jwt", jwt)
-                    .httpOnly(true) // prevents javascript to get cookie
-                    .secure(false) //IMPORTANT TO CHANGE IN PRODUCTION TO TRUE
-                    .path("/")  // cookies is available in all application
-                    .maxAge(10 * 60 * 60) // valid for 10h
-                    .sameSite("Strict") // Lax & None
-                    .build();
+            String refresh = refreshTokenService.issue(userDetails.getUsername(), request.getHeader(HttpHeaders.USER_AGENT));
 
             // create response object
             AuthResponse authResponse = new AuthResponse(
@@ -161,7 +171,8 @@ public class AuthController {
             );
 
             return ResponseEntity.ok()
-                    .header(HttpHeaders.SET_COOKIE, jwtCookie.toString())
+                    .header(HttpHeaders.SET_COOKIE, AuthCookies.refresh(refresh, refreshTokenService.lifetime(), secureCookies).toString())
+                    .header(HttpHeaders.SET_COOKIE, AuthCookies.clearOldJwt(secureCookies).toString())
                     .body(authResponse);
 
             // return response with cookie-header and body
@@ -189,20 +200,60 @@ public class AuthController {
     }
 
 
-    @PostMapping("/logout")
-    public ResponseEntity<?> logout() {
-        // create cookie with same name and empty value to delete it
-        ResponseCookie jwtCookie = ResponseCookie.from("jwt", "")
-                .httpOnly(true)
-                .secure(false) //IMPORTANT TO CHANGE IN PRODUCTION TO TRUE
-                .path("/")
-                .maxAge(0) // expire immediately
-                .sameSite("Strict")
-                .build();
+    // A new access token (and a new refresh token) from the refresh cookie, without the
+    // password. Each refresh token works once; an old one used again ends that login.
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refresh(
+            @CookieValue(name = AuthCookies.REFRESH, required = false) String refreshCookie,
+            @RequestHeader(name = CSRF_HEADER, required = false) String csrf,
+            HttpServletRequest request) {
+        if (!CSRF_VALUE.equals(csrf)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("code", "CSRF_HEADER_MISSING"));
+        }
+        try {
+            RefreshTokenService.Rotation rotation = refreshTokenService.rotate(
+                    refreshCookie, request.getHeader(HttpHeaders.USER_AGENT), this::passwordChangedAt);
+            User user = userService.findByUsername(rotation.username());
+            if (Boolean.FALSE.equals(user.getEnabled())) {
+                refreshTokenService.revokeAll(user.getUsername());
+                return signedOut("ACCOUNT_DISABLED");
+            }
+            String jwt = jwtUtil.generateToken(new org.springframework.security.core.userdetails.User(
+                    user.getUsername(), "", java.util.List.of()));
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, AuthCookies.refresh(rotation.raw(), refreshTokenService.lifetime(), secureCookies).toString())
+                    .body(new AuthResponse(jwt, user.getUsername(), user.getRoles()));
+        } catch (RefreshTokenService.InvalidRefreshTokenException e) {
+            // a second tab refreshed at the same moment: its cookie is already the new one, keep it
+            if (e.getReason() == com.mybudget.server.services.auth.RefreshTokenRules.Check.JUST_REPLACED) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "REFRESH_RACE"));
+            }
+            return signedOut("REFRESH_INVALID");
+        } catch (org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+            return signedOut("REFRESH_INVALID");
+        }
+    }
 
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(@CookieValue(name = AuthCookies.REFRESH, required = false) String refreshCookie) {
+        // this login can't get new access tokens any more; the cookies are cleared
+        refreshTokenService.revoke(refreshCookie);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, jwtCookie.toString())
+                .header(HttpHeaders.SET_COOKIE, AuthCookies.clearRefresh(secureCookies).toString())
+                .header(HttpHeaders.SET_COOKIE, AuthCookies.clearOldJwt(secureCookies).toString())
                 .body("Logout successful");
+    }
+
+    private ResponseEntity<?> signedOut(String code) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.SET_COOKIE, AuthCookies.clearRefresh(secureCookies).toString())
+                .body(Map.of("code", code));
+    }
+
+    private java.time.Instant passwordChangedAt(String username) {
+        return userService.existsByUsername(username)
+                ? userService.findByUsername(username).getPasswordCreatedAt()
+                : null;
     }
 
     // kolla om en user är authenticated
@@ -260,7 +311,6 @@ public class AuthController {
         passwordResetService.resetPassword(request);
         return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
     }
-
 
 
     // the last wrong password locked the account: the owner sees it next time they log in

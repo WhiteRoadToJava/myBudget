@@ -35,6 +35,7 @@ public class PasswordResetService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
+    private final RefreshTokenService refreshTokenService;
 
     @Value("${app.frontend.path}")
     private String frontendUrl;
@@ -67,6 +68,8 @@ public class PasswordResetService {
             user.setEnabled(true);
         }
         userRepository.save(user);
+        // whoever knew the old password is signed out everywhere
+        refreshTokenService.revokeAll(user.getUsername());
         notificationService.notify(user, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
     }
 }
