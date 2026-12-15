@@ -26,7 +26,9 @@ public class RelateLimitFilter extends OncePerRequestFilter {
             "/api/auth/forgot-password", new Rule(5, 15 * MINUTE),
             "/api/auth/resend-activation", new Rule(5, 15 * MINUTE),
             "/api/auth/activate", new Rule(10, 15 * MINUTE),
-            "/api/auth/reset-password", new Rule(10, 15 * MINUTE)
+            "/api/auth/reset-password", new Rule(10, 15 * MINUTE),
+            // every open tab refreshes about every 15 minutes; this stops guessing
+            "/api/auth/refresh", new Rule(30, MINUTE)
     );
 
     private final SlidingWindowLimiter limiter = new SlidingWindowLimiter();

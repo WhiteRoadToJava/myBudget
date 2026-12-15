@@ -6,6 +6,7 @@ import com.mybudget.server.modules.User;
 import com.mybudget.server.modules.enums.NotificationType;
 import com.mybudget.server.modules.enums.Role;
 import com.mybudget.server.repositories.UserRepository;
+import com.mybudget.server.services.auth.RefreshTokenService;
 import com.mybudget.server.services.notification.NotificationService;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class AuthService {
     private final UserUtils userUtils;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final RefreshTokenService refreshTokenService;
 
     // register user
     public void registerUser(User user) {
@@ -54,6 +56,8 @@ public class AuthService {
         };
         currentUser.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(currentUser);
+        // every login ends: signed in again with the new password
+        refreshTokenService.revokeAll(currentUser.getUsername());
         notificationService.notify(currentUser, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
     }
 }
