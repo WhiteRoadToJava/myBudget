@@ -14,6 +14,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
+import org.springframework.data.mongodb.core.query.Update;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -75,6 +76,9 @@ public class UserDeletionService {
         deleted.put("projectSales", remove(byUser, ProjectSale.class));
         deleted.put("projectSettlements", remove(byUser, ProjectSettlement.class));
         deleted.put("projectAttendance", remove(byUser, ProjectAttendance.class));
+        deleted.put("workerInvites", remove(byUser, WorkerInvite.class));
+        // the user was a worker in other owners' projects: they keep the worker, without the account
+        deleted.put("workerLinks", unlinkWorker(user.getId()));
         deleted.put("paymentRequests", remove(new Query(Criteria.where("userId").is(user.getId())), PaymentRequest.class));
         deleted.put("exchangeRates", remove(new Query(Criteria.where("userId").is(user.getId())), ExchangeRate.class));
         deleted.put("exchangeRateDays", remove(new Query(Criteria.where("userId").is(user.getId())), ExchangeRateDay.class));
@@ -113,6 +117,14 @@ public class UserDeletionService {
                 throw new ConflictException("The last admin can not be deleted");
             }
         }
+    }
+
+    private long unlinkWorker(String userId) {
+        var result = mongoTemplate.updateMulti(new Query(Criteria.where("workers.userId").is(userId)),
+                new Update().unset("workers.$[w].userId").unset("workers.$[w].linkedAt")
+                        .filterArray(Criteria.where("w.userId").is(userId)),
+                Project.class);
+        return result == null ? 0 : result.getModifiedCount();
     }
 
     private long remove(Query query, Class<?> type) {

@@ -19,6 +19,8 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(subscriptionInterceptor)
                 .addPathPatterns("/api/user/**")
-                .excludePathPatterns("/api/user/update-user", "/api/user/subscription/**");
+                .excludePathPatterns("/api/user/update-user", "/api/user/subscription/**")
+                // a worker reads (and later writes to) his own work without a subscription
+                .excludePathPatterns("/api/user/update-user", "/api/user/subscription/**", "/api/user/work/**");
     }
 }
