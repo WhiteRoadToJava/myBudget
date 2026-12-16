@@ -1,11 +1,13 @@
 package com.mybudget.server.modules.project;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,4 +33,19 @@ public class ProjectWorker {
     private String notes;
     // FIXED: the agreed jobs
     private List<WorkerJob> jobs = new ArrayList<>();
+    // phase 5B: the MyBudget account that accepted the invitation (never sent to the owner)
+    @JsonIgnore
+    private String userId;
+    private LocalDateTime linkedAt;
+
+    public ProjectWorker(String id, String name, String phone, String payType, String currency, Double rate,
+                         Integer workDaysPerMonth, LocalDate startDate, LocalDate endDate, String notes,
+                         List<WorkerJob> jobs) {
+        this(id, name, phone, payType, currency, rate, workDaysPerMonth, startDate, endDate, notes, jobs, null, null);
+    }
+
+    // shown to the owner: the worker uses the app (without saying which account)
+    public boolean isLinked() {
+        return userId != null;
+    }
 }

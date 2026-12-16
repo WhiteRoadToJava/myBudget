@@ -40,6 +40,7 @@ public class ProjectService {
     private final ProjectSaleRepository saleRepository;
     private final ProjectSettlementRepository settlementRepository;
     private final ProjectAttendanceRepository attendanceRepository;
+    private final WorkerInviteRepository inviteRepository;
 
     // ---------- read ----------
 
@@ -105,6 +106,7 @@ public class ProjectService {
         }
         // the days of its workers go with it (they move no money)
         attendanceRepository.deleteByUserAndProjectId(user, id);
+        inviteRepository.deleteByUserAndProjectId(user, id);
         projectRepository.delete(project);
     }
 
@@ -279,6 +281,16 @@ public class ProjectService {
                 throw new ConflictException("A worker with days or payments cannot be removed: give him an end date");
             }
         }
+        // the form does not carry the app account of a worker: keep it
+        Map<String, ProjectWorker> before = (project.getWorkers() == null ? List.<ProjectWorker>of() : project.getWorkers())
+                .stream().collect(Collectors.toMap(ProjectWorker::getId, w -> w, (a, b) -> a));
+        workers.forEach(w -> {
+            ProjectWorker old = before.get(w.getId());
+            if (old != null) {
+                w.setUserId(old.getUserId());
+                w.setLinkedAt(old.getLinkedAt());
+            }
+        });
         project.setWorkers(workers);
         return toResponse(projectRepository.save(project), linked);
     }

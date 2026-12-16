@@ -18,6 +18,7 @@ public class ProjectController {
     private final ProjectSettlementService projectSettlementService;
     private final ProjectReportService projectReportService;
     private final ProjectAttendanceService projectAttendanceService;
+    private final WorkerAccountService workerAccountService;
 
     @GetMapping
     public ResponseEntity<List<ProjectResponse>> list() {
@@ -74,6 +75,19 @@ public class ProjectController {
     public ResponseEntity<ProjectResponse> updateWorkers(@PathVariable String id,
                                                          @RequestBody List<WorkerRequest> workers) {
         return ResponseEntity.ok(projectService.updateWorkers(id, workers));
+    }
+
+    // a link for the worker to use MyBudget (sent by WhatsApp); an older link stops working
+    @PostMapping("/{id}/workers/{workerId}/invite")
+    public ResponseEntity<WorkerInviteResponse> inviteWorker(@PathVariable String id, @PathVariable String workerId) {
+        return ResponseEntity.ok(workerAccountService.invite(id, workerId));
+    }
+
+    // the worker no longer sees his work in the app; his days and payments stay
+    @DeleteMapping("/{id}/workers/{workerId}/link")
+    public ResponseEntity<Void> unlinkWorker(@PathVariable String id, @PathVariable String workerId) {
+        workerAccountService.unlink(id, workerId);
+        return ResponseEntity.noContent().build();
     }
 
     // one worker's days; month "2026-12" = only that month
