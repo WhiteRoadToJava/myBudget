@@ -189,6 +189,10 @@ public class AuthController {
             // Spring checks "enabled" BEFORE the password. Only reveal that the account is not
             // activated when the password is correct, otherwise anyone could probe emails.
             if (authService.passwordMatches(authRequest.getUsername(), authRequest.getPassword())) {
+                // turned off by the admin: activating or resetting the password will not help
+                if (Boolean.TRUE.equals(userService.findByUsername(authRequest.getUsername()).getDisabledByAdmin())) {
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("code", "ACCOUNT_DISABLED"));
+                }
                 return ResponseEntity
                         .status(HttpStatus.FORBIDDEN)
                         .body(Map.of(
