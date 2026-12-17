@@ -170,11 +170,14 @@ public class AuthController {
             // goes to the email. A browser that already has this user's refresh cookie was
             // signed in before this check existed: it is trusted without a code.
             // With the check off, the browser is trusted at once (so it is in "my devices").
+            // The account's very first device (it never trusted one) needs no code either.
             String deviceId = trustedDeviceService.findTrusted(user.getUsername(), deviceCookie, ip);
             if (deviceId != null) {
                 return signedIn(user, userAgent, deviceId, null);
             }
-            if (needsDeviceApproval(user) && !refreshTokenService.belongsTo(refreshCookie, user.getUsername())) {
+            if (needsDeviceApproval(user) && !refreshTokenService.belongsTo(refreshCookie, user.getUsername())
+                    && !com.mybudget.server.services.auth.DeviceRules.isFirstDevice(
+                            user.getFirstDeviceTrustedAt(), trustedDeviceService.count(user.getUsername()))) {
                 String challengeId = trustedDeviceService.startChallenge(user, userAgent, ip, authRequest.getLanguage());
                 return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
                         "code", "DEVICE_APPROVAL_REQUIRED",
