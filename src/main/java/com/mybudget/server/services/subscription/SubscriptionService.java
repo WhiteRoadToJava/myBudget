@@ -182,6 +182,7 @@ public class SubscriptionService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setEnabled(enabled);
+        user.setDisabledByAdmin(enabled ? null : Boolean.TRUE);
         userRepository.save(user);
         return details(userId);
     }
