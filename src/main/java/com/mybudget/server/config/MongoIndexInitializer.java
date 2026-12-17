@@ -50,6 +50,12 @@ public class MongoIndexInitializer {
         // new-device codes: found by challengeId, deleted when expired
         ensure(DeviceChallenge.class, new Index().on("challengeId", Sort.Direction.ASC).unique());
         ensure(DeviceChallenge.class, new Index().on("expiresAt", Sort.Direction.ASC).expire(0));
+        // the workers' days: one row per worker and day
+        ensure(com.mybudget.server.modules.project.ProjectAttendance.class, new Index().on("projectId", Sort.Direction.ASC)
+                .on("workerId", Sort.Direction.ASC).on("date", Sort.Direction.ASC).unique());
+        // "My work": the projects where an account is a worker
+        ensure(com.mybudget.server.modules.project.Project.class, new Index().on("workers.userId", Sort.Direction.ASC).sparse());
+        ensure(com.mybudget.server.modules.project.WorkerInvite.class, new Index().on("tokenHash", Sort.Direction.ASC).unique());
     }
 
     private void ensure(Class<?> type, Index index){

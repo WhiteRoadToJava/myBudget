@@ -170,11 +170,14 @@ public class AuthController {
             // goes to the email. A browser that already has this user's refresh cookie was
             // signed in before this check existed: it is trusted without a code.
             // With the check off, the browser is trusted at once (so it is in "my devices").
+            // The account's very first device (it never trusted one) needs no code either.
             String deviceId = trustedDeviceService.findTrusted(user.getUsername(), deviceCookie, ip);
             if (deviceId != null) {
                 return signedIn(user, userAgent, deviceId, null);
             }
-            if (needsDeviceApproval(user) && !refreshTokenService.belongsTo(refreshCookie, user.getUsername())) {
+            if (needsDeviceApproval(user) && !refreshTokenService.belongsTo(refreshCookie, user.getUsername())
+                    && !com.mybudget.server.services.auth.DeviceRules.isFirstDevice(
+                            user.getFirstDeviceTrustedAt(), trustedDeviceService.count(user.getUsername()))) {
                 String challengeId = trustedDeviceService.startChallenge(user, userAgent, ip, authRequest.getLanguage());
                 return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
                         "code", "DEVICE_APPROVAL_REQUIRED",
@@ -189,6 +192,10 @@ public class AuthController {
             // Spring checks "enabled" BEFORE the password. Only reveal that the account is not
             // activated when the password is correct, otherwise anyone could probe emails.
             if (authService.passwordMatches(authRequest.getUsername(), authRequest.getPassword())) {
+                // turned off by the admin: activating or resetting the password will not help
+                if (Boolean.TRUE.equals(userService.findByUsername(authRequest.getUsername()).getDisabledByAdmin())) {
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("code", "ACCOUNT_DISABLED"));
+                }
                 return ResponseEntity
                         .status(HttpStatus.FORBIDDEN)
                         .body(Map.of(
@@ -391,7 +398,9 @@ public class AuthController {
 
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        passwordResetService.resetPassword(request);
+        String username = passwordResetService.resetPassword(request);
+        // the owner proved the email: wrong passwords typed before no longer lock the login
+        loginAttempts.succeeded(username);
         return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
     }
 

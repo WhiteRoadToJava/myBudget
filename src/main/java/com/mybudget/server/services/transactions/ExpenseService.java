@@ -66,6 +66,11 @@ public class ExpenseService {
         expense.setItemId(purchase.itemId());
         expense.setQuantity(purchase.quantity());
         expense.setCostAmount(purchase.costAmount());
+        ProjectService.WorkerPay workerPay = projectService.workerPayFor(expense.getProjectId(), expenseRequest.getWorkerId(),
+                expenseRequest.getSettledAmount(), expenseRequest.getAmount(), currency, currentUser);
+        expense.setWorkerId(workerPay.workerId());
+        expense.setSettledAmount(workerPay.settledAmount());
+        expense.setSettledCurrency(workerPay.settledCurrency());
         accountService.applyCashFlow(account, currency, CashFlow.OUT, expenseRequest.getAmount());
         expense.setNumber(referenceNumbers.next(expense.getUser()));
         Expense saved = expenseRepository.save(expense);
@@ -119,6 +124,8 @@ public class ExpenseService {
         ProjectService.Purchase purchase = projectService.purchaseFor(projectId, request.getItemId(),
                 request.getQuantity(), request.getCostAmount(), newAmount, newCurrency, currentUser);
 
+        ProjectService.WorkerPay workerPay = projectService.workerPayFor(projectId, request.getWorkerId(),
+                request.getSettledAmount(), newAmount, newCurrency, currentUser);
         // undo the old record, then apply the new one (same account: both on the same object)
         // undo the old record, then apply the new one (same account: both on the same object)
         if (oldAccount != null) {
@@ -142,6 +149,9 @@ public class ExpenseService {
             expense.setItemId(purchase.itemId());
             expense.setQuantity(purchase.quantity());
             expense.setCostAmount(purchase.costAmount());
+            expense.setWorkerId(workerPay.workerId());
+            expense.setSettledAmount(workerPay.settledAmount());
+            expense.setSettledCurrency(workerPay.settledCurrency());
             Expense saved = expenseRepository.save(expense);
             // the photo that was taken off or replaced leaves the server
             uploadServer.forget(ImageFiles.replaced(oldImage, saved.getImage()));
@@ -279,7 +289,10 @@ public class ExpenseService {
                 expense.getPartnerId(),
                 expense.getItemId(),
                 expense.getQuantity(),
-                expense.getCostAmount()
+                expense.getCostAmount(),
+                expense.getWorkerId(),
+                expense.getSettledAmount(),
+                expense.getSettledCurrency()
         );
     }
 

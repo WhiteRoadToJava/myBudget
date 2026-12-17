@@ -1,19 +1,7 @@
 package com.mybudget.server.controllers;
 
-import com.mybudget.server.dto.project.ClientRequest;
-import com.mybudget.server.dto.project.ItemRequest;
-import com.mybudget.server.dto.project.PartnerRequest;
-import com.mybudget.server.dto.project.ProjectRequest;
-import com.mybudget.server.dto.project.ProjectResponse;
-import com.mybudget.server.dto.project.SaleRequest;
-import com.mybudget.server.dto.project.SaleResponse;
-import com.mybudget.server.services.project.PartnerStatementService;
-import com.mybudget.server.services.project.ProjectSaleService;
-import com.mybudget.server.services.project.ProjectSettlementService;
-import com.mybudget.server.dto.project.SettlementRequest;
-import com.mybudget.server.dto.project.SettlementResponse;
-import com.mybudget.server.services.project.ProjectReportService;
-import com.mybudget.server.services.project.ProjectService;
+import com.mybudget.server.dto.project.*;
+import com.mybudget.server.services.project.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +17,8 @@ public class ProjectController {
     private final ProjectSaleService projectSaleService;
     private final ProjectSettlementService projectSettlementService;
     private final ProjectReportService projectReportService;
+    private final ProjectAttendanceService projectAttendanceService;
+    private final WorkerAccountService workerAccountService;
 
     @GetMapping
     public ResponseEntity<List<ProjectResponse>> list() {
@@ -78,6 +68,46 @@ public class ProjectController {
     @PostMapping("/{id}/clients/{clientId}/reminded")
     public ResponseEntity<ProjectResponse> reminded(@PathVariable String id, @PathVariable String clientId) {
         return ResponseEntity.ok(projectService.markReminded(id, clientId));
+    }
+
+    // the whole workers list; a worker with days or payments cannot be removed (409)
+    @PutMapping("/{id}/workers")
+    public ResponseEntity<ProjectResponse> updateWorkers(@PathVariable String id,
+                                                         @RequestBody List<WorkerRequest> workers) {
+        return ResponseEntity.ok(projectService.updateWorkers(id, workers));
+    }
+
+    // a link for the worker to use MyBudget (sent by WhatsApp); an older link stops working
+    @PostMapping("/{id}/workers/{workerId}/invite")
+    public ResponseEntity<WorkerInviteResponse> inviteWorker(@PathVariable String id, @PathVariable String workerId) {
+        return ResponseEntity.ok(workerAccountService.invite(id, workerId));
+    }
+
+    // the worker no longer sees his work in the app; his days and payments stay
+    @DeleteMapping("/{id}/workers/{workerId}/link")
+    public ResponseEntity<Void> unlinkWorker(@PathVariable String id, @PathVariable String workerId) {
+        workerAccountService.unlink(id, workerId);
+        return ResponseEntity.noContent().build();
+    }
+
+    // one worker's days; month "2026-12" = only that month
+    @GetMapping("/{id}/attendance")
+    public ResponseEntity<List<AttendanceResponse>> attendance(@PathVariable String id,
+                                                               @RequestParam String workerId,
+                                                               @RequestParam(required = false) String month) {
+        return ResponseEntity.ok(projectAttendanceService.list(id, workerId, month));
+    }
+
+    // one day of one worker; the same day again replaces it
+    @PutMapping("/{id}/attendance")
+    public ResponseEntity<AttendanceResponse> saveDay(@PathVariable String id, @RequestBody AttendanceRequest day) {
+        return ResponseEntity.ok(projectAttendanceService.save(id, day));
+    }
+
+    @DeleteMapping("/{id}/attendance/{attendanceId}")
+    public ResponseEntity<Void> deleteDay(@PathVariable String id, @PathVariable String attendanceId) {
+        projectAttendanceService.delete(id, attendanceId);
+        return ResponseEntity.noContent().build();
     }
 
     // the whole items list; an item with sales or purchases cannot be removed (409)
