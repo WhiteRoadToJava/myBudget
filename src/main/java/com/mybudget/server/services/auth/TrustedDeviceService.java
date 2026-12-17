@@ -43,6 +43,9 @@ public class TrustedDeviceService {
         return device == null ? null : device.getId();
     }
 
+    public long count(String username) {
+        return mongoTemplate.count(new Query(Criteria.where("username").is(username)), TrustedDevice.class);
+    }
     // the user's devices, the one used last first
     public java.util.List<TrustedDevice> list(String username) {
         Query query = new Query(Criteria.where("username").is(username))
@@ -76,6 +79,10 @@ public class TrustedDeviceService {
         device.setCreatedAt(now);
         device.setLastUsedAt(now);
         mongoTemplate.insert(device);
+        // from now on, a sign-in without a trusted device needs the email code
+        mongoTemplate.updateFirst(
+                new Query(Criteria.where("username").is(username).and("firstDeviceTrustedAt").is(null)),
+                new Update().set("firstDeviceTrustedAt", now), User.class);
         return new Trusted(device.getId(), raw);
     }
 

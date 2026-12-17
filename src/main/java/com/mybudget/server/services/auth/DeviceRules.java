@@ -20,6 +20,12 @@ public final class DeviceRules {
     private DeviceRules() {
     }
 
+    // the account never trusted a device (its very first sign-in): no email code is needed.
+    // Not after "sign out every device" or a password reset (firstDeviceTrustedAt is kept).
+    public static boolean isFirstDevice(Instant firstDeviceTrustedAt, long trustedDevices) {
+        return firstDeviceTrustedAt == null && trustedDevices == 0;
+    }
+
     // 000000 to 999999, the leading zeros kept
     public static String newCode() {
         return String.format("%06d", RANDOM.nextInt(1_000_000));

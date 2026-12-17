@@ -71,4 +71,15 @@ class DeviceRulesTest {
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0"));
         assertEquals("Unknown device", DeviceRules.deviceName(null));
     }
+
+    @Test
+    void onlyTheAccountsVeryFirstDeviceSkipsTheCode() {
+        Instant now = Instant.parse("2026-12-17T12:00:00Z");
+        assertTrue(DeviceRules.isFirstDevice(null, 0));
+        // already has a trusted device: a new one needs the code
+        assertFalse(DeviceRules.isFirstDevice(null, 1));
+        // signed out every device, or reset the password: the code again
+        assertFalse(DeviceRules.isFirstDevice(now, 0));
+        assertFalse(DeviceRules.isFirstDevice(now, 2));
+    }
 }

@@ -59,6 +59,11 @@ public class User {
     private Boolean disabledByAdmin;
     @JsonIgnore
     private Instant passwordCreatedAt;
+    // when the account trusted its first device. Until then the first sign-in needs no email
+    // code; after it, a sign-in with no trusted device left (all signed out, password reset)
+    // needs the code again.
+    @JsonIgnore
+    private Instant firstDeviceTrustedAt;
     private UserPreferences preferences;
     private UserLimits limits;
 
