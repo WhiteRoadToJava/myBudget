@@ -44,6 +44,8 @@ public class PasswordResetService {
 
     public void requestReset(String username, String language) {
         userRepository.findByUsername(username)
+                // an account the admin turned off gets no link (the answer stays the same)
+                .filter(u -> !Boolean.TRUE.equals(u.getDisabledByAdmin()))
                 .filter(u -> !tokenService.issuedWithin(u.getUsername(), TokenType.PASSWORD_RESET, RESEND_COOLDOWN))
                 .ifPresent(u -> {
                     String token = tokenService.createToken(u.getUsername(), TokenType.PASSWORD_RESET, REST_TTL);
@@ -54,7 +56,8 @@ public class PasswordResetService {
     }
 
 
-    public void resetPassword(ResetPasswordRequest request) {
+    // returns the account, so the login lock of that email can be lifted
+    public String resetPassword(ResetPasswordRequest request) {
         if (!request.getNewPassword().equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException("Password do not match");
         }
@@ -62,6 +65,9 @@ public class PasswordResetService {
         VerificationToken token = tokenService.consume(request.getToken(), TokenType.PASSWORD_RESET);
         User user = userRepository.findByUsername(token.getUsername())
                 .orElseThrow(() -> new InvalidTokenException(Reason.TOKEN_INVALID));
+
+        // a link sent before the admin turned the account off does not turn it on again
+        if (Boolean.TRUE.equals(user.getDisabledByAdmin())) throw new InvalidTokenException(Reason.TOKEN_INVALID);
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         user.setPasswordCreatedAt(Instant.now());
@@ -74,6 +80,8 @@ public class PasswordResetService {
         // and every device needs the code again
         trustedDeviceService.forgetAllExcept(user.getUsername(), null);
         notificationService.notify(user, NotificationType.PASSWORD_CHANGED, null, null, "/user/settings");
+
+        return user.getUsername();
     }
 }
 

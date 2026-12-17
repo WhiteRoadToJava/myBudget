@@ -391,7 +391,9 @@ public class AuthController {
 
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        passwordResetService.resetPassword(request);
+        String username = passwordResetService.resetPassword(request);
+        // the owner proved the email: wrong passwords typed before no longer lock the login
+        loginAttempts.succeeded(username);
         return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
     }
 

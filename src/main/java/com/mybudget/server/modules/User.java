@@ -54,6 +54,9 @@ public class User {
     private String createdAt;
     // null = legacy account (treated as enabled), false = waiting for email activation, true = active
     private Boolean enabled;
+    // true = the admin disabled the account (enabled is false too). Activation and a password
+    // reset turn on an account that waits for activation, never one the admin turned off.
+    private Boolean disabledByAdmin;
     @JsonIgnore
     private Instant passwordCreatedAt;
     private UserPreferences preferences;

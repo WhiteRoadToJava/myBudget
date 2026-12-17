@@ -39,7 +39,8 @@ public class AccountVerificationService {
         VerificationToken token = tokenService.consume(rawToken, TokenType.ACTIVATION);
         User user = userRepository.findByUsername(token.getUsername())
                 .orElseThrow(() -> new InvalidTokenException(Reason.TOKEN_INVALID));
-        if (!Boolean.TRUE.equals(user.getEnabled())) {
+        // an account the admin turned off stays off
+        if (!Boolean.TRUE.equals(user.getEnabled()) && !Boolean.TRUE.equals(user.getDisabledByAdmin())) {
             user.setEnabled(true);
             userRepository.save(user);
         }
@@ -47,7 +48,7 @@ public class AccountVerificationService {
 
     public void resendActivation(String username, String language) {
         userRepository.findByUsername(username)
-                .filter(u -> Boolean.FALSE.equals(u.getEnabled()))
+                .filter(u -> Boolean.FALSE.equals(u.getEnabled()) && !Boolean.TRUE.equals(u.getDisabledByAdmin()))
                 .filter(u -> !tokenService.issuedWithin(u.getUsername(), TokenType.ACTIVATION, RESEND_COOLDOWN))
                 .ifPresent(u -> sendActivationEmail(u, language));
     }
