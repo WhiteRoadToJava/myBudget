@@ -46,6 +46,7 @@ public class TrustedDeviceService {
     public long count(String username) {
         return mongoTemplate.count(new Query(Criteria.where("username").is(username)), TrustedDevice.class);
     }
+
     // the user's devices, the one used last first
     public java.util.List<TrustedDevice> list(String username) {
         Query query = new Query(Criteria.where("username").is(username))
