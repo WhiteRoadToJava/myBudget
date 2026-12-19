@@ -15,6 +15,12 @@ public class GlobalExceptionHandler {
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    // before IllegalArgumentException: the app shows which name is used twice
+    @ExceptionHandler(DuplicateNameException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicateName(DuplicateNameException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("code", "DUPLICATE_NAME", "name", ex.getName()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<String> handlerIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());

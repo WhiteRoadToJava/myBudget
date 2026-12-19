@@ -19,6 +19,8 @@ public class ProjectController {
     private final ProjectReportService projectReportService;
     private final ProjectAttendanceService projectAttendanceService;
     private final WorkerAccountService workerAccountService;
+    private final ProjectMessageService projectMessageService;
+
 
     @GetMapping
     public ResponseEntity<List<ProjectResponse>> list() {
@@ -88,6 +90,32 @@ public class ProjectController {
     public ResponseEntity<Void> unlinkWorker(@PathVariable String id, @PathVariable String workerId) {
         workerAccountService.unlink(id, workerId);
         return ResponseEntity.noContent().build();
+    }
+
+    // the thread with one worker (his messages become read)
+    @GetMapping("/{id}/workers/{workerId}/messages")
+    public ResponseEntity<List<MessageResponse>> workerMessages(@PathVariable String id, @PathVariable String workerId) {
+        return ResponseEntity.ok(projectMessageService.ownerThread(id, workerId));
+    }
+
+    @PostMapping("/{id}/workers/{workerId}/messages")
+    public ResponseEntity<MessageResponse> replyToWorker(@PathVariable String id, @PathVariable String workerId,
+                                                         @RequestBody MessageRequest message) {
+        return ResponseEntity.ok(projectMessageService.ownerSend(id, workerId, message));
+    }
+
+    // an objection is resolved, with an optional answer; returns the thread
+    @PutMapping("/{id}/workers/{workerId}/messages/{messageId}/resolve")
+    public ResponseEntity<List<MessageResponse>> resolveObjection(@PathVariable String id, @PathVariable String workerId,
+                                                                  @PathVariable String messageId,
+                                                                  @RequestBody(required = false) ResolveRequest answer) {
+        return ResponseEntity.ok(projectMessageService.resolve(id, workerId, messageId, answer == null ? null : answer.getText()));
+    }
+
+    // unread messages and open objections of each worker (for the workers table)
+    @GetMapping("/{id}/messages/inbox")
+    public ResponseEntity<List<WorkerInbox>> messagesInbox(@PathVariable String id) {
+        return ResponseEntity.ok(projectMessageService.inbox(id));
     }
 
     // one worker's days; month "2026-12" = only that month

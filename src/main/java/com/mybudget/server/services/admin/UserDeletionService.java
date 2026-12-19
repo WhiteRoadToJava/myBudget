@@ -77,6 +77,7 @@ public class UserDeletionService {
         deleted.put("projectSettlements", remove(byUser, ProjectSettlement.class));
         deleted.put("projectAttendance", remove(byUser, ProjectAttendance.class));
         deleted.put("workerInvites", remove(byUser, WorkerInvite.class));
+        deleted.put("projectMessages", remove(byUser, ProjectMessage.class));
         // the user was a worker in other owners' projects: they keep the worker, without the account
         deleted.put("workerLinks", unlinkWorker(user.getId()));
         deleted.put("paymentRequests", remove(new Query(Criteria.where("userId").is(user.getId())), PaymentRequest.class));
