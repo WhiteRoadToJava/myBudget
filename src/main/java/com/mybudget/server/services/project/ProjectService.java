@@ -41,6 +41,7 @@ public class ProjectService {
     private final ProjectSettlementRepository settlementRepository;
     private final ProjectAttendanceRepository attendanceRepository;
     private final WorkerInviteRepository inviteRepository;
+    private final ProjectMessageRepository messageRepository;
 
     // ---------- read ----------
 
@@ -107,6 +108,7 @@ public class ProjectService {
         // the days of its workers go with it (they move no money)
         attendanceRepository.deleteByUserAndProjectId(user, id);
         inviteRepository.deleteByUserAndProjectId(user, id);
+        messageRepository.deleteByUserAndProjectId(user, id);
         projectRepository.delete(project);
     }
 
