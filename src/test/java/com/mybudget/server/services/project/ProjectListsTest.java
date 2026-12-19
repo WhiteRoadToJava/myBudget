@@ -2,6 +2,7 @@ package com.mybudget.server.services.project;
 
 import com.mybudget.server.dto.project.ClientRequest;
 import com.mybudget.server.dto.project.ItemRequest;
+import com.mybudget.server.exeptions.DuplicateNameException;
 import com.mybudget.server.modules.project.ProjectClient;
 import com.mybudget.server.modules.project.ProjectItem;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,14 @@ class ProjectListsTest {
         assertThrows(IllegalArgumentException.class, () -> ProjectLists.clients(List.of(client(null, " "))));
         assertThrows(IllegalArgumentException.class,
                 () -> ProjectLists.clients(List.of(client("c1", "A"), client("c1", "B"))));
+    }
+
+    @Test
+    void aNameOnlyOnce() {
+        assertThrows(DuplicateNameException.class,
+                () -> ProjectLists.clients(List.of(client(null, "Ali"), client("c2", " ali "))));
+        assertThrows(DuplicateNameException.class,
+                () -> ProjectLists.items(List.of(item("Oil", null, null), item("OIL", null, null))));
     }
 
     @Test

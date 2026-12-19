@@ -40,6 +40,7 @@ public final class ProjectLists {
             clients.add(new ProjectClient(id, name, optional(c.getPhone(), PHONE_MAX, "phone"),
                     optional(c.getNotes(), NOTES_MAX, "notes"), dueDate(c.getDueDate()), null));
         }
+        NameRules.requireUnique(clients.stream().map(ProjectClient::getName).toList());
         return clients;
     }
 
@@ -69,6 +70,7 @@ public final class ProjectLists {
             if (currency == null) throw new IllegalArgumentException("An item needs a currency");
             items.add(new ProjectItem(id, name, unit, unitLabel, currency, price, Boolean.TRUE.equals(i.getTrackStock())));
         }
+        NameRules.requireUnique(items.stream().map(ProjectItem::getName).toList());
         return items;
     }
 
