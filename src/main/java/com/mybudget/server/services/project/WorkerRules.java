@@ -69,6 +69,7 @@ public final class WorkerRules {
                     "FIXED".equals(payType) ? jobs(w.getJobs()) : new ArrayList<>());
             workers.add(worker);
         }
+        NameRules.requireUnique(workers.stream().map(ProjectWorker::getName).toList());
         return workers;
     }
 

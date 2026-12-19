@@ -41,6 +41,7 @@ public final class ProjectPartners {
             partners.add(new ProjectPartner(id, name, accountId, share));
             total += share;
         }
+        NameRules.requireUnique(partners.stream().map(ProjectPartner::getName).toList());
         if (!partners.isEmpty() && Math.abs(total - 100) > 0.01) {
             throw new IllegalArgumentException("The shares must add up to 100");
         }
