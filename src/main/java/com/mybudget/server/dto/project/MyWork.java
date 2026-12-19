@@ -14,13 +14,14 @@ public record MyWork(
         boolean projectClosed,
         Worker worker,
         WorkerBalance balance,
-        List<Payment> payments
+        List<Payment> payments,
+        // the owner's messages he has not read yet
+        long unreadMessages
 ) {
     public record Worker(String id, String name, String payType, String currency, Double rate,
                          Integer workDaysPerMonth, LocalDate startDate, LocalDate endDate, List<WorkerJob> jobs) {
     }
 
     // a payment to him: the day, the money he got and what it settled of his wage
-    public record Payment(LocalDate date, double amount, String currency, double settled, String settledCurrency) {
-    }
+    public record Payment(String id, LocalDate date, double amount, String currency, double settled, String settledCurrency) {    }
 }

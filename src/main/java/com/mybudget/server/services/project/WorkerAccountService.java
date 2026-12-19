@@ -13,10 +13,7 @@ import com.mybudget.server.modules.project.Project;
 import com.mybudget.server.modules.project.ProjectAttendance;
 import com.mybudget.server.modules.project.ProjectWorker;
 import com.mybudget.server.modules.project.WorkerInvite;
-import com.mybudget.server.repositories.ExpenseRepository;
-import com.mybudget.server.repositories.ProjectAttendanceRepository;
-import com.mybudget.server.repositories.ProjectRepository;
-import com.mybudget.server.repositories.WorkerInviteRepository;
+import com.mybudget.server.repositories.*;
 import com.mybudget.server.util.UserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,6 +35,7 @@ public class WorkerAccountService {
     private final ProjectAttendanceRepository attendanceRepository;
     private final ExpenseRepository expenseRepository;
     private final UserUtils userUtils;
+    private final ProjectMessageRepository messageRepository;
 
     // ---------- the owner ----------
 
@@ -138,12 +136,14 @@ public class WorkerAccountService {
         List<MyWork.Payment> payments = paid.stream()
                 .map(e -> new MyWork.Payment(e.getCreatedAt() == null ? null : e.getCreatedAt().toLocalDate(),
                         e.getAmount(), e.getCurrency(), settled(e), settledCurrency(e)))
+                .map(e -> new MyWork.Payment(e.getId(), e.getCreatedAt() == null ? null : e.getCreatedAt().toLocalDate(),
                 .toList();
         MyWork.Worker terms = new MyWork.Worker(worker.getId(), worker.getName(), worker.getPayType(), worker.getCurrency(),
                 worker.getRate(), worker.getWorkDaysPerMonth(), worker.getStartDate(), worker.getEndDate(),
                 worker.getJobs() == null ? List.of() : worker.getJobs());
-        return new MyWork(project.getId(), project.getName(), ownerName(project),
-                project.getStatus() == ProjectStatus.CLOSED, terms, balance, payments);
+        return new MyWork(project.getStatus() == ProjectStatus.CLOSED, terms, balance, payments,
+                messageRepository.countByUserAndProjectIdAndWorkerIdAndFromWorkerAndReadFalse(
+                        owner, project.getId(), worker.getId(), false));
     }
 
     private static double settled(Expense e) {
