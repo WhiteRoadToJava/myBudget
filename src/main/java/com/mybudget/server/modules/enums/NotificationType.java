@@ -26,5 +26,13 @@ public enum NotificationType {
     // a project client should pay tomorrow and still owes; params: name, project, amount ("1,200 USD + 300 SEK")
     CLIENT_PAYMENT_DUE,
     // a project client's due date was yesterday and he still owes; params: name, project, amount
-    CLIENT_PAYMENT_LATE
+    CLIENT_PAYMENT_LATE,
+    // to the owner: a worker wrote to the project; params: name (the worker), project
+    WORKER_MESSAGE,
+    // to the owner: a worker objected to a day or a payment; params: name, project
+    WORKER_OBJECTION,
+    // to the worker: the owner answered; params: project
+    PROJECT_REPLY,
+    // to the worker: the owner resolved his objection; params: project
+    OBJECTION_RESOLVED
 }
