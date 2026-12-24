@@ -99,4 +99,11 @@ class UserDeletionServiceTest {
         when(mongo.count(any(Query.class), eq(User.class))).thenReturn(1L);
         assertThrows(ConflictException.class, () -> service.delete("a2", "sara@x.com", admin));
     }
+    @Test
+    void theUsersOwnRequestDeletesTheSame() {
+        UserDeletionReport report = service.deleteOwn(user);
+        assertEquals(27, report.deleted().size());
+        verify(mongo).remove(user);
+        verify(mongo, never()).remove(any(Query.class), eq(SubscriptionPayment.class));
+    }
 }

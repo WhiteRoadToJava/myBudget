@@ -32,7 +32,7 @@ import java.util.Objects;
  * transfers, schedules, debts and their movements, balance snapshots,
  * payment requests, email tokens and uploaded receipt images.
  * The subscription payments are kept: they are the business's record of what was paid.
- *
+ * <p>
  * Children are removed before the things they point to (movements before debts,
  * transfers before accounts), so a failure half-way never leaves records that
  * point to a missing account. The local database is the source: the hourly
@@ -54,6 +54,16 @@ public class UserDeletionService {
             throw new ResourceNotFoundException("User not found");
         }
         checkAllowed(user, confirmEmail, admin);
+
+        return deleteEverything(user, "admin " + admin.getUsername());
+    }
+
+    // the user's own request; AccountDeletionService has checked the password
+    public UserDeletionReport deleteOwn(User user) {
+        return deleteEverything(user, "their own request");
+    }
+
+    private UserDeletionReport deleteEverything(User user, String by) {
 
         // read the image names before the documents that hold them are gone
         List<String> images = new ArrayList<>();
@@ -99,7 +109,7 @@ public class UserDeletionService {
 
         int filesDeleted = deleteFiles(images);
         // who deleted whom, without keeping the user's data
-        log.info("User {} deleted by admin {}: {} , images={}", user.getId(), admin.getUsername(), deleted, filesDeleted);
+        log.info("User {} deleted by {}: {} , images={}", user.getId(), by, deleted, filesDeleted);
         return new UserDeletionReport(user.getUsername(), deleted, filesDeleted, paymentsKept);
     }
 
